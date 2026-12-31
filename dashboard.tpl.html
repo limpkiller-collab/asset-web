@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <!--
+  v43.0 (2026.12.31): 저장할 때 행 번호 대신 연월·사람·항목 이름을 보낸다(AppScript v13 필요). 월 일괄 입력은 한 번에 저장, 계획금액 수정 화면과 새해 계획 만들기 추가, 아직 기록이 없는 달도 이번 달까지 입력 가능.
   v42.5 (2026.12.31): 기능 점검 수정. 새 행 추가는 이미 있는 달의 행에 저장, 중복 연월은 값이 있는 첫 행 사용, 벤츠캐피탈 음수 보존, 저장 실패 때 입력창 유지, 초기화 때 연월 유지, 빈 새해 구간이면 전년도로 시작. 서버(.gs) 변경 없음.
   자산관리 대시보드 HTML v42.2 (2026.12.20) - 3단계(읽기 + 편집 + AI). v42.0(읽기)·v42.1(편집)에 AI 입력·질문을 더함. AppScript v12 + ai.gs v1.2 이상, 서버 파일은 그대로.
   - 디자인: 시안4 다크 글라스 + 시맨틱(시스템 글꼴). 외부 글꼴·CDN·차트 라이브러리 없음(차트는 자체 SVG).
@@ -256,7 +257,7 @@ function buildShell(){
   $('#app').innerHTML=
   '<div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div>'+
   '<div class="shell"><aside class="nav glass"><div class="logo"><span class="lgo">'+ic('target')+'</span><b>자산관리</b></div><nav>'+nav+'</nav><div class="nfoot"><span>부부합산 자산관리</span></div></aside>'+
-  '<main class="main"><header class="top"><div class="ttl"><h1>자산관리 대시보드 <em>(부부합산)</em></h1><div class="meta"><span class="chip ver">v42.5<span class="sm"> · '+esc(GS_VERSION?'GS '+GS_VERSION:'GS 미상')+'</span></span><span class="chip base"><small>기준년월</small><b>'+BASE.y+'년 '+BASE.m+'월</b></span></div></div>'+
+  '<main class="main"><header class="top"><div class="ttl"><h1>자산관리 대시보드 <em>(부부합산)</em></h1><div class="meta"><span class="chip ver">v43.0<span class="sm"> · '+esc(GS_VERSION?'GS '+GS_VERSION:'GS 미상')+'</span></span><span class="chip base"><small>기준년월</small><b>'+BASE.y+'년 '+BASE.m+'월</b></span></div></div>'+
   '<div class="tools"><button class="btn ghost" id="thm" title="라이트·다크 전환">'+ic('sun')+'<span>라이트</span></button><button class="btn ghost" onclick="SSO.refresh()" title="새로고침">'+ic('refresh')+'<span>새로고침</span></button>'+
   '<span class="chip live"><i></i>'+updChip()+'</span></div></header>'+
   '<div id="screen"></div><footer class="foot">자산관리 대시보드 · Google Apps Script 실시간 연동</footer></main>'+
@@ -411,17 +412,20 @@ function toast(t,bad){$$('.toast').forEach(function(x){x.parentNode.removeChild(
 function scAssets(){
   var rows=VISROWS(),n=function(v,neg){return'<td class="num'+(v<0?' neg':'')+'">'+(v?comma(v/1e4):'0')+'</td>'};
   var head='<thead><tr><th rowspan="2" class="sk">구분</th><th colspan="5" class="gr ga1">상은</th><th colspan="4" class="gr ga2">아영</th><th rowspan="2">소계</th><th rowspan="2">주식계좌</th><th rowspan="2">현금성자산(계)</th><th rowspan="2">주담대</th><th rowspan="2">총자산(계)</th><th rowspan="2">관리</th></tr><tr><th>입출금</th><th>예/적금</th><th>개인주식</th><th>마통</th><th>계</th><th>입출금</th><th>예/적금</th><th>벤츠</th><th>계</th></tr></thead>';
-  var body=rows.slice(0,36).map(function(a,i){return'<tr><td class="sk"><b>'+a.date+'</b></td>'+n(a.상은입출)+n(a.상은예적)+n(a.상은개인)+n(a.상은마통)+'<td class="num tot">'+comma(a.상은계/1e4)+'</td>'+n(a.아영입출)+n(a.아영예적)+n(a.아영벤츠)+'<td class="num tot">'+comma(a.아영계/1e4)+'</td><td class="num tot">'+comma(a.소계/1e4)+'</td>'+n(a.주식)+'<td class="num tot">'+comma(a.현금성/1e4)+'</td>'+n(a.주담대)+'<td class="num tot strong">'+comma(a.총자산/1e4)+'</td><td><button class="btn ghost sm" data-act="rowedit" data-r="'+a.rowIndex+'">수정</button></td></tr>'}).join('');
+  var body=rows.slice(0,36).map(function(a,i){return'<tr><td class="sk"><b>'+a.date+'</b></td>'+n(a.상은입출)+n(a.상은예적)+n(a.상은개인)+n(a.상은마통)+'<td class="num tot">'+comma(a.상은계/1e4)+'</td>'+n(a.아영입출)+n(a.아영예적)+n(a.아영벤츠)+'<td class="num tot">'+comma(a.아영계/1e4)+'</td><td class="num tot">'+comma(a.소계/1e4)+'</td>'+n(a.주식)+'<td class="num tot">'+comma(a.현금성/1e4)+'</td>'+n(a.주담대)+'<td class="num tot strong">'+comma(a.총자산/1e4)+'</td><td><button class="btn ghost sm" data-act="rowedit" data-r="'+a.date+'">수정</button></td></tr>'}).join('');
   return card('총자산 기록 (최신순)','단위: 만원 · 최근 36개월 표시',
    '<div class="tw tall-t"><table class="tb dense wide">'+head+'<tbody>'+body+'</tbody></table></div>',
    {head:'<div class="hbtn"><button class="btn ghost" data-act="ai">'+ic('spark')+'<span>AI 입력</span></button><button class="btn ghost" data-act="xls">'+ic('down')+'<span>엑셀</span></button><button class="btn pri" data-act="rowadd">'+ic('plus')+'<span>새 행 추가</span></button></div>'})}
+/* 일괄 입력을 열 수 있는 달 수: 지난해는 12, 올해는 이번 달까지, 내년은 1월만(기록이 더 있으면 그 달까지) */
+function editMonths(yr,mc){var d=new Date(),y=d.getFullYear();return yr<y?12:Math.max(mc,yr===y?d.getMonth()+1:1)}
 function scBudget(){
   var yr=S.budYear,B=BY[yr],tab=S.bud,mc=B.mc,CATS=catsOf(B);
   var src=function(it){return tab==='합계'?B.items[it].months:(B[tab][it]||{months:Z12}).months};
   var plan=function(it){return tab==='합계'?B.items[it].plan:(B[tab][it]?B[tab][it].plan:0)};
   var tabs='<div class="tabs sm">'+['합계','상은','아영'].map(function(t){return'<button class="'+(S.bud===t?'on':'')+'" data-nav="budget" data-s="'+t+'">'+t+'</button>'}).join('')+'</div>';
   var tools='<div class="hbtn"><label class="sel">연도<select data-sel="budyear">'+YEARS().map(function(y){return'<option'+(y===yr?' selected':'')+'>'+y+'</option>'}).join('')+'</select></label><button class="btn ghost pc-only" data-act="xls">'+ic('down')+'<span>엑셀</span></button><button class="btn pri" data-act="ai">'+ic('spark')+'<span>AI 입력</span></button></div>';
-  var mh='';for(var i=0;i<12;i++)mh+='<th>'+(i+1)+'월'+(tab!=='합계'&&i<mc?'<button class="ib mini" data-act="bulk" data-m="'+(i+1)+'" title="'+(i+1)+'월 일괄 입력">'+ic('edit')+'</button>':'')+'</th>';
+  var pbtn=tab!=='합계'?'<button class="ib mini" data-act="plan" title="계획금액 수정" aria-label="계획금액 수정">'+ic('edit')+'</button>':'';
+  var mh='';for(var i=0;i<12;i++)mh+='<th>'+(i+1)+'월'+(tab!=='합계'&&i<editMonths(yr,mc)?'<button class="ib mini" data-act="bulk" data-m="'+(i+1)+'" title="'+(i+1)+'월 일괄 입력">'+ic('edit')+'</button>':'')+'</th>';
   var sec={수입:'수입',저축성:'저축성지출',순지출:'순지출'},sums={},out='';
   ['수입','저축성','순지출'].forEach(function(cat){var its=CATS[cat],tot=Array(12).fill(0),pl=0,av=0;out+='<tr class="catrow"><td class="sk"><span class="cat cat-'+cat+'">'+sec[cat]+'</span></td><td colspan="15"></td></tr>';
     its.forEach(function(it,ix){var m=src(it),sm=m.slice(0,mc).reduce(function(a,b){return a+b},0),a=sm/mc;pl+=plan(it);av+=a;m.forEach(function(v,j){tot[j]+=v});
@@ -430,7 +434,7 @@ function scBudget(){
     out+='<tr class="sub"><td class="sk">'+({수입:'수입 합계',저축성:'저축성지출 계',순지출:'순지출 계'}[cat])+'</td><td class="num">'+comma(pl/1e4)+'</td><td class="num">'+comma(av/1e4)+'</td>'+tot.map(function(v,j){return'<td class="num">'+(j<mc?comma(v/1e4):'—')+'</td>'}).join('')+'<td class="num tot">'+comma(st/1e4)+'</td></tr>'});
   var free=sums.수입.map(function(v,j){return v-sums.저축성[j]-sums.순지출[j]}),ft=free.slice(0,mc).reduce(function(a,b){return a+b},0);
   out+='<tr class="sub free"><td class="sk">여유자금 계</td><td class="num"></td><td class="num">'+comma(ft/mc/1e4)+'</td>'+free.map(function(v,j){return'<td class="num'+(v<0&&j<mc?' neg':'')+'">'+(j<mc?comma(v/1e4):'—')+'</td>'}).join('')+'<td class="num tot">'+comma(ft/1e4)+'</td></tr>';
-  var tbl=card(yr+'년 가계부 · '+tab,'단위: 만원 · 계획금액은 월 기준',tabs+'<div class="tw tall-t"><table class="tb dense wide"><thead><tr><th class="sk">세부항목</th><th>계획금액</th><th>실제(평균)</th>'+mh+'<th>계</th></tr></thead><tbody>'+out+'</tbody></table></div>',{head:tools});
+  var tbl=card(yr+'년 가계부 · '+tab,'단위: 만원 · 계획금액은 월 기준',tabs+'<div class="tw tall-t"><table class="tb dense wide"><thead><tr><th class="sk">세부항목</th><th>계획금액'+pbtn+'</th><th>실제(평균)</th>'+mh+'<th>계</th></tr></thead><tbody>'+out+'</tbody></table></div>',{head:tools});
   window._bud={sums:sums,mc:mc,plan:CATS.수입.reduce(function(a,it){return a+plan(it)},0),pex:CATS.순지출.reduce(function(a,it){return a+plan(it)},0)};
   var ch=card('계획 대비 실제 월별 현황 (만원)','수입 · 지출 실적과 계획선','<div class="cv" id="c-bplan"></div><div class="lg">'+leg([['수입실적','c3'],['수입계획','c3',1],['지출실적','c2'],['지출계획','c2',1]])+'</div>');
   return tbl+ch}
@@ -452,9 +456,9 @@ function mSim(){var rows=simulate(),plan=function(d){var i=MONTHS.indexOf(d);ret
   sim[sim.length-1]=ac[ac.length-1];rows.slice(0,Math.min(rows.length,36)).forEach(function(r){lab.push(monthLbl(r.d));sim.push(r.e/1e8);var ix=MONTHS.length+r.k-1;pl.push(Math.min(planAt(ix),GOAL)/1e8);ac.push(null)});
   chart($('#c-sim'),{type:'line',labels:lab,h:230,series:[{name:'시뮬레이션',data:sim,color:'c1',dash:'4 4',area:true},{name:'계획',data:pl,color:'ink3',dash:'6 5',width:1.6},{name:'실제',data:ac,color:'c3'}],yfmt:axE,tfmt:function(v){return v.toFixed(2)+'억'},marks:[{v:S.goal.amt,label:'목표 '+S.goal.amt+'억',color:'c4'}]})}
 document.addEventListener('click',function(e){var b=e.target.closest('[data-act]'),bg=e.target.id==='modal';if(bg)return closeModal();if(!b)return;var a=b.dataset.act;
- if(a==='close')closeModal();else if(a==='goal')mGoal();else if(a==='sim')mSim();else if(a==='rowadd')mRow();else if(a==='rowedit')mRow(+b.dataset.r);
+ if(a==='close')closeModal();else if(a==='goal')mGoal();else if(a==='sim')mSim();else if(a==='rowadd')mRow();else if(a==='rowedit')mRow(b.dataset.r);
  else if(a==='xls')doXls(b);else if(a==='ai')aiOpen();else if(a==='airead')aiAnalyze();else if(a==='aiback')aiInput();else if(a==='aisave')aiCommit();else if(a==='aifile')document.getElementById('ai-file').click();else if(a==='aidel'){BAI.images.splice(+b.dataset.i,1);aiThumbs()}
- else if(a==='bulk')mBulk(+b.dataset.m);else if(a==='bkprev')bkPrev(b.dataset.c);else if(a==='bulksave')doBulkSave();else if(a==='rowsave')doRowSave();else if(a==='reset')doRowZero();
+ else if(a==='bulk')mBulk(+b.dataset.m);else if(a==='bkprev')bkPrev(b.dataset.c);else if(a==='bulksave')doBulkSave();else if(a==='plan')mPlan();else if(a==='plansave')doPlanSave();else if(a==='planyear')doPlanYear();else if(a==='rowsave')doRowSave();else if(a==='reset')doRowZero();
  else if(a==='ask')mAsk();else if(a==='asksend')aqSend();else if(a==='askreset')aqReset();else if(a==='askex')aqAsk(AQ_CFG.examples[+b.dataset.i])
  else if(a==='goalsave')goalSave()});
 document.addEventListener('keydown',function(e){if(e.key==='Escape')closeModal()});
@@ -632,40 +636,39 @@ function evalX(s){s=String(s==null?'':s).trim();if(s.charAt(0)==='=')s=s.slice(1
   if(!e||!/^[0-9.+\-*\/()]+$/.test(e))return null;
   try{var v=(new Function('return ('+e+')'))();return(typeof v==='number'&&isFinite(v))?Math.round(v):null}catch(x){return null}}
 function fmIn(el){var sg=el.dataset.n==='s';
-  if(!el._b){el.addEventListener('blur',function(){var v=evalX(el.value);if(v!==null)el.value=fm(sg?v:Math.max(0,v));if(el.id.indexOf('bk')===0)bkTotals()});el._b=1}
+  if(!el._b){el.addEventListener('blur',function(){var v=evalX(el.value);if(v!==null)el.value=fm(sg?v:Math.max(0,v));if(el.id.indexOf('bk')===0)bkTotals();if(el.id.indexOf('pl')===0)plTotals()});el._b=1}
   var raw=el.value;if(looksF(raw))return;
   var neg=sg&&raw.trim().charAt(0)==='-',d=raw.replace(/[^0-9]/g,'');
   el.value=d===''?(neg?'-':''):(neg?'-':'')+parseInt(d,10).toLocaleString('ko-KR')}
 function parseIn(id){var el=document.getElementById(id),sg=el.dataset.n==='s',v=evalX(el.value);
   if(v!==null)return sg?v:Math.max(0,v);var d=String(el.value).replace(/[^0-9]/g,'');return d?parseInt(d,10):0}
-document.addEventListener('input',function(e){var el=e.target;if(el&&el.dataset&&el.dataset.n){fmIn(el);if(el.id.indexOf('bk')===0)bkTotals()}});
+document.addEventListener('input',function(e){var el=e.target;if(el&&el.dataset&&el.dataset.n){fmIn(el);if(el.id.indexOf('bk')===0)bkTotals();if(el.id.indexOf('pl')===0)plTotals()}});
 function nf(l,id,v,sg,hint){return'<label class="fld"><span>'+l+'</span><input id="'+id+'" data-n="'+(sg?'s':'u')+'" inputmode="text" autocomplete="off" value="'+(v?fm(Math.round(v)):'')+'" placeholder="'+(hint||'0')+'"></label>'}
 /* 저장 중에는 버튼을 잠그고, 실패하면 입력창을 그대로 둔다(v42.5) */
 function saveBusy(on){window.AIBUSY=on;var m=$('#modal');m.querySelectorAll('.mf button').forEach(function(b){b.disabled=on});if(on)toast('저장 중…')}
 function saveErr(err){var m=String(err&&err.message?err.message:err);return /AUTH_REQUIRED/.test(m)?'로그인 시간이 끝났어요. 입력한 값을 옮겨 적은 뒤 새로고침해 주세요':'저장하지 못했어요: '+m}
 /* ----- 총자산 행 ----- */
 var _editRow=null;
-function mRow(rowIndex){
-  var a=null;if(rowIndex){(FULL||[]).forEach(function(r){if(r.rowIndex===rowIndex)a=r});if(!a){toast('행을 찾지 못했어요',1);return}}
-  _editRow=a?a.rowIndex:null;
+function mRow(date){
+  var a=null;if(date){a=mainRow(date);if(!a){toast('기록을 찾지 못했어요',1);return}}
+  _editRow=a?a.date:null;
   var v=a||{date:BASE.y+'-'+('0'+BASE.m).slice(-2),상은입출:0,상은예적:0,상은개인:0,상은마통:0,아영입출:0,아영예적:0,아영벤츠:0,주식:0,주담대:0};
   modal(a?'행 수정 · '+a.date:'새 행 추가',
-   '<label class="fld"><span>구분 (연월)</span><input id="f-date" inputmode="text" autocomplete="off" value="'+(a?a.date:'')+'" placeholder="예: 2026-11"></label>'+
+   '<label class="fld"><span>구분 (연월)</span><input id="f-date" inputmode="text" autocomplete="off" value="'+(a?a.date:'')+'" placeholder="예: 2026-11"'+(a?' readonly':'')+'></label>'+
    '<h4>상은 (원)</h4><div class="fg">'+nf('입출금 (마이너스 가능)','f1',v.상은입출,1)+nf('예/적금','f2',v.상은예적)+nf('개인주식','f3',v.상은개인)+nf('마통 (양수로 입력)','f4',Math.abs(v.상은마통))+'</div>'+
    '<h4>아영 (원)</h4><div class="fg">'+nf('입출금 (마이너스 가능)','f5',v.아영입출,1)+nf('예/적금','f6',v.아영예적)+nf('벤츠캐피탈 (마이너스 가능)','f7',v.아영벤츠,1)+'</div>'+
    '<h4>기타 (원)</h4><div class="fg">'+nf('주식계좌','f8',v.주식)+nf('주택담보대출 (양수로 입력)','f9',Math.abs(v.주담대))+'</div>'+
-   '<p class="cs">금액 칸에는 =3000000+1200000 같은 식도 입력할 수 있어요. 소계·현금성·총자산은 시트 수식이 계산합니다.</p>',
+   '<p class="cs">금액 칸에는 =3000000+1200000 같은 식도 입력할 수 있어요. 소계·현금성·총자산은 자동으로 계산합니다.</p>',
    (a?'<button class="btn ghost danger" data-act="reset">데이터 초기화</button>':'')+'<span class="sp"></span><button class="btn ghost" data-act="close">취소</button><button class="btn pri" data-act="rowsave">저장</button>')}
 function doRowSave(){
   var d=($('#f-date').value||'').trim();
   if(!/^20\d\d-\d\d?$/.test(d)){toast('구분 형식 오류 (예: 2026-03)',1);return}
   d=ymKey(d);var isNew=!_editRow;
-  var rowIndex=_editRow,ex=mainRow(d),nw=new Date(),curYM=nw.getFullYear()+'-'+('0'+(nw.getMonth()+1)).slice(-2);
+  var ex=mainRow(d),nw=new Date(),curYM=nw.getFullYear()+'-'+('0'+(nw.getMonth()+1)).slice(-2);
   if(isNew){
     if(d>curYM){toast('다음 달 이후는 미리 입력할 수 없어요',1);return}
     if(!FULL){toast('총자산 기록을 아직 읽지 못했어요. 잠시 후 다시 저장해 주세요',1);return}
-    if(ex){if((ex.현금성||ex.주식||ex.주담대)&&!confirm(d+' 기록이 이미 있어요. 입력한 값으로 덮어쓸까요?'))return;rowIndex=ex.rowIndex}}
-  else if(ex&&ex.rowIndex!==rowIndex){toast(d+' 기록이 다른 행에 이미 있어요. 연월을 확인해 주세요',1);return}
+    if(ex&&(ex.현금성||ex.주식||ex.주담대)&&!confirm(d+' 기록이 이미 있어요. 입력한 값으로 덮어쓸까요?'))return}
   var data={date:d,상은_입출금:parseIn('f1'),상은_예적금:parseIn('f2'),상은_개인주식:parseIn('f3'),상은_마통:parseIn('f4'),
     아영_입출금:parseIn('f5'),아영_예적금:parseIn('f6'),아영_벤츠:parseIn('f7'),주식:parseIn('f8'),주담대:parseIn('f9')};
   if(!gsOK()){toast('서버 호출을 사용할 수 없어요. 새로고침 후 다시 시도해 주세요',1);return}
@@ -675,18 +678,17 @@ function doRowSave(){
     reloadFull(function(){if(S.screen==='assets')keep(render)})}
   function fail(err){saveBusy(false);toast(saveErr(err),1)}
   saveBusy(true);
-  if(rowIndex==null)google.script.run.withSuccessHandler(after).withFailureHandler(fail).addAssetRow(data);
-  else google.script.run.withSuccessHandler(after).withFailureHandler(fail).updateAssetRow(rowIndex,data)}
+  google.script.run.withSuccessHandler(after).withFailureHandler(fail).saveAssetMonth(data)}
 function doRowZero(){
-  var rowIndex=_editRow,o=(FULL||[]).filter(function(r){return r.rowIndex===rowIndex})[0],d=o?o.date:'';if(!rowIndex||!o){toast('초기화할 행이 없어요',1);return}
-  if(!confirm(d+' 행의 모든 금액을 0으로 바꿀까요? (연월은 그대로 남아요)'))return;
+  var d=_editRow;if(!d||!mainRow(d)){toast('초기화할 행이 없어요',1);return}
+  if(!confirm(d+' 기록의 모든 금액을 0으로 바꿀까요? (연월은 그대로 남아요)'))return;
   if(!gsOK()){toast('서버 호출을 사용할 수 없어요. 새로고침 후 다시 시도해 주세요',1);return}
   saveBusy(true);
   google.script.run.withSuccessHandler(function(res){
     saveBusy(false);
     if(!res||res.error){toast(saveErr((res&&res.error)||'응답이 비었어요'),1);return}
     closeModal();toast('초기화 완료 · 다른 화면 수치는 새로고침 후 반영돼요');reloadFull(function(){if(S.screen==='assets')keep(render)})
-  }).withFailureHandler(function(err){saveBusy(false);toast(saveErr(err),1)}).updateAssetRow(rowIndex,{date:d,상은_입출금:0,상은_예적금:0,상은_개인주식:0,상은_마통:0,아영_입출금:0,아영_예적금:0,아영_벤츠:0,주식:0,주담대:0})}
+  }).withFailureHandler(function(err){saveBusy(false);toast(saveErr(err),1)}).saveAssetMonth({date:d,상은_입출금:0,상은_예적금:0,상은_개인주식:0,상은_마통:0,아영_입출금:0,아영_예적금:0,아영_벤츠:0,주식:0,주담대:0})}
 /* ----- 가계부 월 일괄 입력 ----- */
 var _bk=[],_bkWho='',_bkM=0,_bkCats=['수입','저축성','순지출'],_bkLbl={수입:'수입',저축성:'저축성지출',순지출:'순지출'};
 function mBulk(m){
@@ -694,11 +696,11 @@ function mBulk(m){
   if(!P||!Object.keys(P).length){toast('데이터가 없어요',1);return}
   _bkWho=who;_bkM=m;_bk=[];var html='';
   _bkCats.forEach(function(cat){
-    var its=Object.keys(P).filter(function(k){return P[k].cat===cat&&P[k].rowIndex}).sort(function(a,b){return rankOf(cat,a)-rankOf(cat,b)});
+    var its=Object.keys(P).filter(function(k){return P[k].cat===cat}).sort(function(a,b){return rankOf(cat,a)-rankOf(cat,b)});
     if(!its.length)return;
     html+='<div class="bk-h"><b>'+_bkLbl[cat]+'</b>'+(m>1?'<button type="button" class="btn ghost sm" data-act="bkprev" data-c="'+cat+'">전월 동일</button>':'')+'</div><div class="fg">';
     its.forEach(function(it){var i=_bk.length,x=P[it];
-      _bk.push({cat:cat,item:it,row:x.rowIndex,orig:x.months[m-1]||0,prev:m>1?(x.months[m-2]||0):null});
+      _bk.push({cat:cat,item:it,orig:x.months[m-1]||0,prev:m>1?(x.months[m-2]||0):null});
       html+=nf(esc(it)+(m>1?' <small>(전월 '+fm(x.months[m-2]||0)+')</small>':''),'bk'+i,x.months[m-1]||0,1)});
     html+='</div>'});
   modal(who+' · '+yr+'년 '+m+'월 일괄 입력','<div class="note">한 달치 항목을 한 번에 입력해요. (원 단위, =500+1000 같은 식 가능)</div>'+html+'<div class="bk-sum" id="bk-sum"></div>',
@@ -708,17 +710,56 @@ function bkTotals(){var s={수입:0,저축성:0,순지출:0};_bk.forEach(functio
   el.innerHTML='<span>수입 <b>'+fm(s.수입)+'</b></span><span>저축성 <b>'+fm(s.저축성)+'</b></span><span>순지출 <b>'+fm(s.순지출)+'</b></span><span>여유자금 <b'+(f<0?' class="neg"':'')+'>'+fm(f)+'</b></span>'}
 function bkPrev(cat){var n=0;_bk.forEach(function(e,i){if(e.cat!==cat||e.prev===null)return;var el=document.getElementById('bk'+i);if(el){el.value=e.prev?fm(e.prev):'';n++}});bkTotals();toast(n?_bkLbl[cat]+' '+n+'개 항목을 전월 금액으로 채웠어요':'전월 데이터가 없어요',!n)}
 function doBulkSave(){
-  var ch=[];_bk.forEach(function(e,i){var v=parseIn('bk'+i);if(v!==e.orig)ch.push({row:e.row,v:v,e:e})});
+  var ch=[];_bk.forEach(function(e,i){var v=parseIn('bk'+i);if(v!==e.orig)ch.push({item:e.item,amount:v})});
   if(!ch.length){closeModal();toast('변경사항 없음');return}
-  var who=_bkWho,m=_bkM,yr=S.budYear,done=0,fail=0,last='';
+  budSave(_bkWho,ch.length,function(run){run.saveBudgetItems(_bkWho,S.budYear,_bkM,ch)})}
+/* 가계부 저장 공통: 한 번에 보내고, 실패하면 아무것도 저장되지 않으므로 입력창을 그대로 둔다 */
+function budSave(who,n,call){
   if(!gsOK()){toast('서버 호출을 사용할 수 없어요. 새로고침 후 다시 시도해 주세요',1);return}
-  saveBusy(true);toast('저장 중… ('+ch.length+'건)');
-  function fin(){done++;if(done<ch.length)return;
-    saveBusy(false);
-    if(fail)toast(fail+'/'+ch.length+'건을 저장하지 못했어요. 입력한 값은 그대로 있으니 다시 저장해 주세요'+(/AUTH_REQUIRED/.test(last)?' (로그인 시간이 끝났어요)':''),1);else{closeModal();toast(ch.length+'건 저장 완료 · 다른 화면 수치는 새로고침 후 반영돼요')}
-    if(fail<ch.length)reloadBudget(who,yr,function(){if(S.screen==='budget'||S.screen==='insight')keep(render)})}
-  ch.forEach(function(c){
-    google.script.run.withSuccessHandler(function(res){if(!res||res.error){fail++;last=String(res&&res.error)}else c.e.orig=c.v;fin()}).withFailureHandler(function(err){fail++;last=String(err&&err.message||err);fin()}).updateBudgetMonth(who,c.row,m-1,c.v)})}
+  var yr=S.budYear;
+  function fail(err){saveBusy(false);toast(saveErr(err),1)}
+  saveBusy(true);
+  call(google.script.run.withSuccessHandler(function(res){
+    if(!res||res.error){fail((res&&res.error)||'응답이 비었어요');return}
+    saveBusy(false);closeModal();toast(n+'건 저장 완료 · 다른 화면 수치는 새로고침 후 반영돼요');
+    reloadBudget(who,yr,function(){if(S.screen==='budget'||S.screen==='insight')keep(render)})
+  }).withFailureHandler(fail))}
+/* 서버가 새 저장 탭(db_)을 읽는 중인지: 그때만 항목에 itemId가 온다 */
+function dbMode(){return Object.keys(BCACHE).some(function(k){var it=BCACHE[k]&&BCACHE[k].items;return it&&Object.keys(it).some(function(n){return it[n].itemId})})}
+/* ----- 계획금액 수정(월 기준) ----- */
+var _pl=[],_plWho='';
+function mPlan(){
+  var who=S.bud,yr=S.budYear,P=BY[yr]&&BY[yr][who];
+  if(who==='합계'||!P||!Object.keys(P).length){toast('데이터가 없어요',1);return}
+  _plWho=who;_pl=[];var html='';
+  _bkCats.forEach(function(cat){
+    var its=Object.keys(P).filter(function(k){return P[k].cat===cat}).sort(function(a,b){return rankOf(cat,a)-rankOf(cat,b)});
+    if(!its.length)return;
+    html+='<div class="bk-h"><b>'+_bkLbl[cat]+'</b></div><div class="fg">';
+    its.forEach(function(it){var i=_pl.length;_pl.push({cat:cat,item:it,orig:P[it].plan});html+=nf(esc(it),'pl'+i,P[it].plan,1)});
+    html+='</div>'});
+  var last=YEARS()[YEARS().length-1],mk=dbMode()&&last<=new Date().getFullYear();
+  modal(who+' · '+yr+'년 계획금액 수정','<div class="note">한 달 계획금액이에요. '+yr+'년 모든 달의 계획 비교에 쓰입니다. (원 단위)</div>'+html+'<div class="bk-sum" id="pl-sum"></div>',
+   (mk?'<button class="btn ghost" data-act="planyear">'+(last+1)+'년 계획 만들기</button>':'')+'<button class="btn ghost" data-act="close">취소</button><span class="sp"></span><button class="btn pri" data-act="plansave">저장</button>',true);
+  plTotals()}
+function plTotals(){var el=$('#pl-sum');if(!el)return;var s={수입:0,저축성:0,순지출:0};_pl.forEach(function(e,i){s[e.cat]+=parseIn('pl'+i)});var f=s.수입-s.저축성-s.순지출;
+  el.innerHTML='<span>수입 <b>'+fm(s.수입)+'</b></span><span>저축성 <b>'+fm(s.저축성)+'</b></span><span>순지출 <b>'+fm(s.순지출)+'</b></span><span>여유자금 <b'+(f<0?' class="neg"':'')+'>'+fm(f)+'</b></span>'}
+function doPlanSave(){
+  var ch=[];_pl.forEach(function(e,i){var v=parseIn('pl'+i);if(v!==e.orig)ch.push({item:e.item,plan:v})});
+  if(!ch.length){closeModal();toast('변경사항 없음');return}
+  budSave(_plWho,ch.length,function(run){run.saveBudgetPlan(_plWho,S.budYear,ch)})}
+/* 새해 계획: 마지막 연도의 계획금액을 두 사람 모두 복사한다 */
+function doPlanYear(){
+  var last=YEARS()[YEARS().length-1],y=last+1;
+  if(!confirm(last+'년 계획금액을 그대로 복사해 '+y+'년을 만들까요? (상은·아영 모두, 지금 고친 내용은 저장되지 않아요)'))return;
+  function fail(err){saveBusy(false);toast(saveErr(err),1)}
+  saveBusy(true);
+  google.script.run.withSuccessHandler(function(res){
+    if(!res||res.error){fail((res&&res.error)||'응답이 비었어요');return}
+    saveBusy(false);AVAIL=AVAIL.concat([y]);S.budYear=y;
+    ['상은_','아영_'].forEach(function(k){delete BCACHE[k+y]});BY[y]=undefined;   /* 빈 응답이 남아 있으면 버린다 */
+    loadYear(y,function(){closeModal();toast(y+'년 계획을 만들었어요');keep(render)})
+  }).withFailureHandler(fail).startBudgetYear(y)}
 /* ----- 엑셀: 서버가 만든 https 주소를 새 탭으로 연다 ----- */
 function xlsToday(){var d=new Date();return d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2)}
 function doXls(btn){
