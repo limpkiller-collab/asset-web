@@ -2,6 +2,8 @@
 <html lang="ko"><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://script.google.com" crossorigin>
+<link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
 <title>자산관리</title></head>
 <body style="margin:0;background:#0b0f1a">
 <div id="ssoGate" style="display:flex;position:fixed;inset:0;background:#0b0f1a;color:#fff;align-items:center;justify-content:center;flex-direction:column;gap:16px;font:16px/1.5 -apple-system,sans-serif;text-align:center;padding:24px">
@@ -10,9 +12,9 @@
 </div>
 <script>
 (function(){
-  /* 설정. 운영 반영 때 이 두 줄만 확인한다. */
+  /* 설정. 운영 반영 때 이 두 줄만 확인한다. PORTAL은 대시홈 로그인 서버의 입장 주소다(30일 로그인이 살아 있으면 바로 돌아온다). */
   var API=window.ASSET_API||'https://script.google.com/macros/s/AKfycbwH1R_sj0Sr_2nr8R1xgOVgQ6GFV-c4rmLqRpbOLxRw9rYXBS86U4KXNHp3I21QkE0__w/exec';
-  var PORTAL=window.ASSET_PORTAL||'https://script.google.com/macros/s/AKfycbz73it9SiPDt2jp7u6w0BWPGKpAEtnpTUuaUbiPl053p4r17TjkDsvt3Y6lMd-WooZZgw/exec?app=asset';
+  var PORTAL=window.ASSET_PORTAL||'https://dashhome-auth.limpkiller.workers.dev/go/asset';
   /* 세션 값은 변수에만 둔다(저장소에 두면 같은 도메인의 다른 페이지가 읽을 수 있다). 새로고침·복귀 때는 발급처에서 다시 받는다. */
   var S=window.SSO={sid:'',refresh:function(){location.href=PORTAL;}};
 
@@ -21,9 +23,11 @@
     var l=document.getElementById('ssoLink');l.href=PORTAL;l.style.display='inline-block';
     document.getElementById('ssoGate').style.display='flex';
   }
+  /* 저장 요청에는 저장 뒤의 전체 값(snap)을 같은 응답에 실어 달라고 한다 */
+  var WRITES={saveBudgetItems:1,saveBudgetPlan:1,startBudgetYear:1,saveAssetMonth:1,aiCommitBudget:1};
   /* text/plain 본문이라 사전 확인(preflight) 없이 전송된다. */
   function post(fn,args,sid){
-    return fetch(API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({fn:fn,args:args||[],sid:sid})}).then(function(r){return r.json();});
+    return fetch(API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({fn:fn,args:args||[],sid:sid,snap:WRITES[fn]})}).then(function(r){return r.json();});
   }
   /* google.script.run 호환: SSO.run.withSuccessHandler(f).withFailureHandler(g).함수(인자...) */
   function chain(ok,fail){
@@ -33,9 +37,14 @@
       if(k==='withUserObject') return function(){return chain(ok,fail);};
       return function(){
         var a=[].slice.call(arguments);
+        if(WRITES[k])S.writes=(S.writes||0)+1;
         S.ready.then(function(){return post(k,a,S.sid);}).then(function(j){
-          if(j&&j.ok){ok&&ok(j.result);} else {throw new Error((j&&j.error)||'요청 실패');}
-        }).catch(function(e){ if(fail){fail(e);} else {console.error(e);} });
+          if(WRITES[k])S.writes++;
+          if(j&&j.ok){if(j.snap&&S.onSnap)S.onSnap(j.snap);ok&&ok(j.result);} else {throw new Error((j&&j.error)||'요청 실패');}
+        }).catch(function(e){
+          /* 응답을 못 받은 저장은 시트에 들어갔을 수도 있으니 다시 대조한다 */
+          if(WRITES[k]){S.writes+=S.writes%2;if(window.checkNow)window.checkNow();}
+          if(fail){fail(e);} else {console.error(e);} });
       };
     }});
   }
@@ -46,8 +55,9 @@
     var tok=(location.hash||'').replace(/^#/,'');
     if(tok){
       history.replaceState(null,'',location.pathname+location.search);
-      var r=await post('ssoStart',[tok]);
-      if(r.ok){S.sid=r.sid;return;}
+      var r=await post('start',[tok]);                                   /* 인증 + 첫 조회를 한 번에(서버 v14) */
+      if(r.error==='허용되지 않은 함수')r=await post('ssoStart',[tok]);   /* 서버가 아직 v13이면 예전 순서로 */
+      if(r.ok){S.sid=r.sid;S.snap=r.snap||null;return;}
       show('인증 실패('+(r.reason||r.error||'')+'). 발급처에서 다시 시작해 주세요.');
       throw new Error('AUTH_REQUIRED');
     }
@@ -55,19 +65,23 @@
     throw new Error('AUTH_REQUIRED');
   })();
 
-  function fill(t,v){
-    var m={updatedStr:v.updatedStr,scriptVersion:v.scriptVersion,embedTheme:'',embedMode:'false',navTarget:'',
-      monthlyJSON:JSON.stringify(v.monthly),planActualJSON:JSON.stringify(v.planActual),budgetJSON:JSON.stringify(v.budget)};
+  /* 값에 태그처럼 보이는 글자가 있어도 화면 코드가 깨지지 않게 < 를 바꿔 넣는다 */
+  function js(v){return JSON.stringify(v===undefined?null:v).replace(/</g,'\\u003c').replace(/\u2028/g,'\\u2028').replace(/\u2029/g,'\\u2029');}
+  function fill(t,v,snap){
+    var m={scriptVersion:v.scriptVersion,embedTheme:'',embedMode:'false',navTarget:'',updatedStr:'',
+      monthlyJSON:js(v.monthly),planActualJSON:js(v.planActual),budgetJSON:js(v.budget),snapJSON:js(snap)};
     return t.replace(/\{\{(\w+)\}\}/g,function(_,k){return m[k];});
   }
+  var tpl=fetch('dashboard.tpl.html').then(function(r){if(!r.ok)throw new Error('화면 파일 '+r.status);return r.text();});
+  tpl.catch(function(){});
   S.ready.then(function(){
-    return Promise.all([fetch('dashboard.tpl.html').then(function(r){return r.text();}),post('bootstrap',[],S.sid)]);
+    var s=S.snap;S.snap=null;
+    if(s)return [s,{monthly:s.data.monthly,planActual:s.data.planActual,budget:s.data.budget,scriptVersion:s.scriptVersion}];
+    return post('bootstrap',[],S.sid).then(function(b){return b.ok?[null,b.result]:Promise.reject(new Error(b.error));});
   }).then(function(x){
-    var b=x[1];
-    if(!b.ok){ if(/AUTH_REQUIRED/.test(b.error||'')){show('세션이 만료되었습니다.');return;} throw new Error(b.error); }
-    document.open();document.write(fill(x[0],b.result));document.close();
+    return tpl.then(function(t){document.open();document.write(fill(t,x[1],x[0]));document.close();});
   }).catch(function(e){
-    if(e&&e.message==='AUTH_REQUIRED')return;
+    if(e&&e.message==='AUTH_REQUIRED'){if(S.sid)show('세션이 만료되었습니다.');return;}
     document.getElementById('ssoMsg').textContent='불러오지 못했습니다: '+((e&&e.message)||e);
   });
 })();
