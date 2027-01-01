@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <!--
+  v43.1 (2027.01.01): 금액 칸의 식이 계산되지 않고 숫자가 이어 붙던 오류 수정. 읽을 수 없는 금액은 저장하지 않는다
   v43.0 (2026.12.31): 저장할 때 행 번호 대신 연월·사람·항목 이름을 보낸다(AppScript v13 필요). 월 일괄 입력은 한 번에 저장, 계획금액 수정 화면과 새해 계획 만들기 추가, 아직 기록이 없는 달도 이번 달까지 입력 가능.
   v42.5 (2026.12.31): 기능 점검 수정. 새 행 추가는 이미 있는 달의 행에 저장, 중복 연월은 값이 있는 첫 행 사용, 벤츠캐피탈 음수 보존, 저장 실패 때 입력창 유지, 초기화 때 연월 유지, 빈 새해 구간이면 전년도로 시작. 서버(.gs) 변경 없음.
   자산관리 대시보드 HTML v42.2 (2026.12.20) - 3단계(읽기 + 편집 + AI). v42.0(읽기)·v42.1(편집)에 AI 입력·질문을 더함. AppScript v12 + ai.gs v1.2 이상, 서버 파일은 그대로.
@@ -140,7 +141,7 @@ svg{display:block;max-width:100%}
 body.embed .nav{display:none}body.embed .shell{grid-template-columns:minmax(0,1fr)}
 
 .ai-thumbs{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}.ai-thumb{position:relative;width:72px;height:72px;border-radius:12px;overflow:hidden;border:1px solid var(--line)}.ai-thumb img{width:100%;height:100%;object-fit:cover}.ai-thumb .ib{position:absolute;top:0;right:0;background:rgba(0,0,0,.55);color:#fff;border-radius:0 0 0 12px;min-width:28px;min-height:28px}
-.fld textarea{border-radius:12px;border:1px solid var(--gb);background:var(--surface-solid);padding:10px 12px;color:var(--ink);font:inherit;resize:vertical}
+.fld input[aria-invalid]{border-color:var(--c4);box-shadow:0 0 0 1px var(--c4)}.fld textarea{border-radius:12px;border:1px solid var(--gb);background:var(--surface-solid);padding:10px 12px;color:var(--ink);font:inherit;resize:vertical}
 .ai-sum{display:flex;flex-wrap:wrap;gap:6px 14px;margin-bottom:8px;font-size:13px;color:var(--ink2)}.ai-sum b{color:var(--ink)}.ai-sec{margin:16px 0 4px;font-weight:700;font-size:13px}
 .ai-row{display:grid;grid-template-columns:auto minmax(0,1fr) minmax(0,1.1fr) 130px;gap:8px 12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}.ai-row.off{opacity:.55}.ai-row input[type=checkbox]{width:22px;height:22px}
 .ai-app{font-size:14px}.ai-app small{display:block;color:var(--ink3);font-size:12px}
@@ -257,7 +258,7 @@ function buildShell(){
   $('#app').innerHTML=
   '<div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div>'+
   '<div class="shell"><aside class="nav glass"><div class="logo"><span class="lgo">'+ic('target')+'</span><b>자산관리</b></div><nav>'+nav+'</nav><div class="nfoot"><span>부부합산 자산관리</span></div></aside>'+
-  '<main class="main"><header class="top"><div class="ttl"><h1>자산관리 대시보드 <em>(부부합산)</em></h1><div class="meta"><span class="chip ver">v43.0<span class="sm"> · '+esc(GS_VERSION?'GS '+GS_VERSION:'GS 미상')+'</span></span><span class="chip base"><small>기준년월</small><b>'+BASE.y+'년 '+BASE.m+'월</b></span></div></div>'+
+  '<main class="main"><header class="top"><div class="ttl"><h1>자산관리 대시보드 <em>(부부합산)</em></h1><div class="meta"><span class="chip ver">v43.1<span class="sm"> · '+esc(GS_VERSION?'GS '+GS_VERSION:'GS 미상')+'</span></span><span class="chip base"><small>기준년월</small><b>'+BASE.y+'년 '+BASE.m+'월</b></span></div></div>'+
   '<div class="tools"><button class="btn ghost" id="thm" title="라이트·다크 전환">'+ic('sun')+'<span>라이트</span></button><button class="btn ghost" onclick="SSO.refresh()" title="새로고침">'+ic('refresh')+'<span>새로고침</span></button>'+
   '<span class="chip live"><i></i>'+updChip()+'</span></div></header>'+
   '<div id="screen"></div><footer class="foot">자산관리 대시보드 · Google Apps Script 실시간 연동</footer></main>'+
@@ -629,20 +630,44 @@ function loanFoot(){var d=Math.abs(ASSET[ASSET.length-13].주담대||0)-Math.abs
 /* ===== v42.1 편집: 총자산 행 추가·수정·초기화, 가계부 월 일괄 입력, 엑셀 ===== */
 function VISROWS(){var d=new Date(),cur=d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2),seen={};
   return(FULL||[]).filter(function(r){var k=r.date;if(!k||k>=cur||seen[k])return false;if(mainRow(k)!==r)return false;seen[k]=1;return true})}
-/* 숫자 입력: 천 단위 쉼표, =3000+1200 같은 식은 칸을 벗어날 때 계산 */
+/* 숫자 입력: 천 단위 쉼표, =3000+1200 같은 식은 칸을 벗어날 때 계산(v43.1)
+   보안 정책(CSP)이 new Function을 막으므로 사칙연산을 직접 계산한다. 읽을 수 없는 입력은 null — 숫자만 남겨 이어 붙이지 않는다. */
+var AMT_MAX=1e10;
 function fm(v){return(v<0?'-':'')+Math.abs(v).toLocaleString('ko-KR')}
-function looksF(s){s=String(s||'').trim();if(s.charAt(0)==='=')return true;return /[0-9.)][+\-*\/]/.test(s.replace(/[,\s]/g,''))}
-function evalX(s){s=String(s==null?'':s).trim();if(s.charAt(0)==='=')s=s.slice(1);var e=s.replace(/[,\s]/g,'');
-  if(!e||!/^[0-9.+\-*\/()]+$/.test(e))return null;
-  try{var v=(new Function('return ('+e+')'))();return(typeof v==='number'&&isFinite(v))?Math.round(v):null}catch(x){return null}}
-function fmIn(el){var sg=el.dataset.n==='s';
-  if(!el._b){el.addEventListener('blur',function(){var v=evalX(el.value);if(v!==null)el.value=fm(sg?v:Math.max(0,v));if(el.id.indexOf('bk')===0)bkTotals();if(el.id.indexOf('pl')===0)plTotals()});el._b=1}
-  var raw=el.value;if(looksF(raw))return;
+function plainN(s){return /^-?[\d,]*$/.test(s)}
+function evalX(s){
+  s=String(s==null?'':s).replace(/[！-～]/g,function(c){return String.fromCharCode(c.charCodeAt(0)-65248)}).replace(/[−–]/g,'-').replace(/×/g,'*').replace(/÷/g,'/').trim().replace(/^=/,'');
+  var t=[],re=/\s*(?:(\d{1,3}(?:,\d{3})+(?![\d,])(?:\.\d+)?|\d+(?![\d,])(?:\.\d+)?)\s*원?|([-+*\/()]))\s*/y,m,i=0;
+  while(re.lastIndex<s.length){m=re.exec(s);if(!m)return null;t.push(m[1]?parseFloat(m[1].replace(/,/g,'')):m[2])}
+  function atom(){var x=t[i++],v;if(typeof x==='number')return x;if(x==='-')return -atom();if(x==='+')return atom();
+    if(x==='('){v=sum();if(t[i++]===')')return v}return NaN}
+  function mul(){var v=atom(),o;while(t[i]==='*'||t[i]==='/'){o=t[i++];v=o==='*'?v*atom():v/atom()}return v}
+  function sum(){var v=mul(),o;while(t[i]==='+'||t[i]==='-'){o=t[i++];v=o==='+'?v+mul():v-mul()}return v}
+  var r=sum();return i===t.length&&isFinite(r)?Math.round(r)||0:null}
+/* 칸의 금액: 빈칸 0, 읽을 수 없거나 범위를 벗어나면 null */
+function amtOf(el){var s=el.value;if(!s.trim())return 0;var v=evalX(s);
+  return v===null||Math.abs(v)>AMT_MAX||(v<0&&el.dataset.n!=='s')?null:v}
+function amtMark(el,on){if(on)el.setAttribute('aria-invalid','true');else el.removeAttribute('aria-invalid')}
+function fmIn(el,paste){var sg=el.dataset.n==='s';
+  if(!el._b){el.addEventListener('blur',function(){var v=amtOf(el);amtMark(el,v===null);if(v!==null&&el.value.trim())el.value=fm(v);if(el.id.indexOf('bk')===0)bkTotals();if(el.id.indexOf('pl')===0)plTotals()});el._b=1}
+  amtMark(el,false);
+  var raw=el.value;if(!plainN(raw)||(paste&&evalX(raw)===null))return;
   var neg=sg&&raw.trim().charAt(0)==='-',d=raw.replace(/[^0-9]/g,'');
+  if(d.length>15)return;
   el.value=d===''?(neg?'-':''):(neg?'-':'')+parseInt(d,10).toLocaleString('ko-KR')}
-function parseIn(id){var el=document.getElementById(id),sg=el.dataset.n==='s',v=evalX(el.value);
-  if(v!==null)return sg?v:Math.max(0,v);var d=String(el.value).replace(/[^0-9]/g,'');return d?parseInt(d,10):0}
-document.addEventListener('input',function(e){var el=e.target;if(el&&el.dataset&&el.dataset.n){fmIn(el);if(el.id.indexOf('bk')===0)bkTotals();if(el.id.indexOf('pl')===0)plTotals()}});
+function parseIn(id){return amtOf(document.getElementById(id))}
+/* 저장 전 확인: 읽을 수 없는 칸이 있으면 그 칸을 표시하고 저장을 멈춘다 */
+function amtBad(){var bad=[].filter.call(document.querySelectorAll('#modal input[data-n]'),function(el){var b=amtOf(el)===null;amtMark(el,b);return b});
+  if(!bad.length)return false;
+  var el=bad[0],v=evalX(el.value),l=el.parentNode.querySelector('span').firstChild.textContent.trim();
+  toast(l+': '+(v===null?'금액을 읽지 못했어요. 숫자나 =3000+1200 같은 식으로 입력해 주세요':Math.abs(v)>AMT_MAX?'100억 원이 넘어요. 금액을 확인해 주세요':'마이너스 금액은 넣을 수 없어요'),1);
+  el.focus();return true}
+/* 여러 줄·여러 칸을 붙여넣으면 브라우저가 줄바꿈을 지워 숫자가 붙는다. 빈칸으로 바꿔 구분을 남긴다 */
+document.addEventListener('paste',function(e){var el=e.target;if(!el||!el.dataset||!(el.dataset.n||el.dataset.ai==='amt')||!e.clipboardData)return;
+  var s=e.clipboardData.getData('text').trim();if(!/[\r\n\t]/.test(s))return;
+  e.preventDefault();el.setRangeText(s.replace(/\s+/g,' '),el.selectionStart,el.selectionEnd,'end');
+  el.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertFromPaste'}))});
+document.addEventListener('input',function(e){var el=e.target;if(el&&el.dataset&&el.dataset.n){fmIn(el,e.inputType==='insertFromPaste');if(el.id.indexOf('bk')===0)bkTotals();if(el.id.indexOf('pl')===0)plTotals()}});
 function nf(l,id,v,sg,hint){return'<label class="fld"><span>'+l+'</span><input id="'+id+'" data-n="'+(sg?'s':'u')+'" inputmode="text" autocomplete="off" value="'+(v?fm(Math.round(v)):'')+'" placeholder="'+(hint||'0')+'"></label>'}
 /* 저장 중에는 버튼을 잠그고, 실패하면 입력창을 그대로 둔다(v42.5) */
 function saveBusy(on){window.AIBUSY=on;var m=$('#modal');m.querySelectorAll('.mf button').forEach(function(b){b.disabled=on});if(on)toast('저장 중…')}
@@ -663,6 +688,7 @@ function mRow(date){
 function doRowSave(){
   var d=($('#f-date').value||'').trim();
   if(!/^20\d\d-\d\d?$/.test(d)){toast('구분 형식 오류 (예: 2026-03)',1);return}
+  if(amtBad())return;
   d=ymKey(d);var isNew=!_editRow;
   var ex=mainRow(d),nw=new Date(),curYM=nw.getFullYear()+'-'+('0'+(nw.getMonth()+1)).slice(-2);
   if(isNew){
@@ -706,10 +732,11 @@ function mBulk(m){
   modal(who+' · '+yr+'년 '+m+'월 일괄 입력','<div class="note">한 달치 항목을 한 번에 입력해요. (원 단위, =500+1000 같은 식 가능)</div>'+html+'<div class="bk-sum" id="bk-sum"></div>',
    '<button class="btn ghost" data-act="close">취소</button><span class="sp"></span><button class="btn pri" data-act="bulksave">저장</button>',true);
   bkTotals()}
-function bkTotals(){var s={수입:0,저축성:0,순지출:0};_bk.forEach(function(e,i){s[e.cat]+=parseIn('bk'+i)});var f=s.수입-s.저축성-s.순지출,el=$('#bk-sum');if(!el)return;
+function bkTotals(){var s={수입:0,저축성:0,순지출:0};_bk.forEach(function(e,i){s[e.cat]+=parseIn('bk'+i)||0});var f=s.수입-s.저축성-s.순지출,el=$('#bk-sum');if(!el)return;
   el.innerHTML='<span>수입 <b>'+fm(s.수입)+'</b></span><span>저축성 <b>'+fm(s.저축성)+'</b></span><span>순지출 <b>'+fm(s.순지출)+'</b></span><span>여유자금 <b'+(f<0?' class="neg"':'')+'>'+fm(f)+'</b></span>'}
 function bkPrev(cat){var n=0;_bk.forEach(function(e,i){if(e.cat!==cat||e.prev===null)return;var el=document.getElementById('bk'+i);if(el){el.value=e.prev?fm(e.prev):'';n++}});bkTotals();toast(n?_bkLbl[cat]+' '+n+'개 항목을 전월 금액으로 채웠어요':'전월 데이터가 없어요',!n)}
 function doBulkSave(){
+  if(amtBad())return;
   var ch=[];_bk.forEach(function(e,i){var v=parseIn('bk'+i);if(v!==e.orig)ch.push({item:e.item,amount:v})});
   if(!ch.length){closeModal();toast('변경사항 없음');return}
   budSave(_bkWho,ch.length,function(run){run.saveBudgetItems(_bkWho,S.budYear,_bkM,ch)})}
@@ -742,9 +769,10 @@ function mPlan(){
   modal(who+' · '+yr+'년 계획금액 수정','<div class="note">한 달 계획금액이에요. '+yr+'년 모든 달의 계획 비교에 쓰입니다. (원 단위)</div>'+html+'<div class="bk-sum" id="pl-sum"></div>',
    (mk?'<button class="btn ghost" data-act="planyear">'+(last+1)+'년 계획 만들기</button>':'')+'<button class="btn ghost" data-act="close">취소</button><span class="sp"></span><button class="btn pri" data-act="plansave">저장</button>',true);
   plTotals()}
-function plTotals(){var el=$('#pl-sum');if(!el)return;var s={수입:0,저축성:0,순지출:0};_pl.forEach(function(e,i){s[e.cat]+=parseIn('pl'+i)});var f=s.수입-s.저축성-s.순지출;
+function plTotals(){var el=$('#pl-sum');if(!el)return;var s={수입:0,저축성:0,순지출:0};_pl.forEach(function(e,i){s[e.cat]+=parseIn('pl'+i)||0});var f=s.수입-s.저축성-s.순지출;
   el.innerHTML='<span>수입 <b>'+fm(s.수입)+'</b></span><span>저축성 <b>'+fm(s.저축성)+'</b></span><span>순지출 <b>'+fm(s.순지출)+'</b></span><span>여유자금 <b'+(f<0?' class="neg"':'')+'>'+fm(f)+'</b></span>'}
 function doPlanSave(){
+  if(amtBad())return;
   var ch=[];_pl.forEach(function(e,i){var v=parseIn('pl'+i);if(v!==e.orig)ch.push({item:e.item,plan:v})});
   if(!ch.length){closeModal();toast('변경사항 없음');return}
   budSave(_plWho,ch.length,function(run){run.saveBudgetPlan(_plWho,S.budYear,ch)})}
@@ -849,7 +877,8 @@ document.addEventListener('change',function(e){var el=e.target;
   if(el.id==='ai-file'){aiAddFiles(el.files);el.value=''}
   else if(el.dataset&&el.dataset.ai){var i=+el.dataset.i,it=BAI.items[i];if(!it)return;
     if(el.dataset.ai==='tog')it.on=el.checked;
-    else if(el.dataset.ai==='amt'){var v=evalX(el.value);it.amount=v===null?'':Math.max(0,v)}
+    else if(el.dataset.ai==='amt'){var r=el.value.trim(),v=r?evalX(plainN(r)?r.replace(/,/g,''):r):'';
+      if(v===null||v<0||v>AMT_MAX)toast('금액을 읽지 못해 이전 금액으로 되돌렸어요. 숫자나 =3000+1200 같은 식으로 입력해 주세요',1);else it.amount=v}
     else if(el.dataset.ai==='item')aiSetItem(i,el.value);
     aiReview(true)}});
 document.addEventListener('paste',function(e){if(!aiInputOpen())return;var cd=e.clipboardData;if(!cd)return;
