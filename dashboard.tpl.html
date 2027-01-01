@@ -995,7 +995,7 @@ var _loadYearRaw=loadYear,_ly={};
 loadYear=function(yr,cb){if(BY[yr]!==undefined)return cb();(_ly[yr]=_ly[yr]||[]).push(cb);if(_ly[yr].length>1)return;_loadYearRaw(yr,function(){var q=_ly[yr];_ly[yr]=null;q.forEach(function(f){f()})})};
 /* ----- 값의 기준 시각과 시트 대조(v44) -----
    SNAP={hash,at}. 상태: wait 확인 중 / ok 시트와 대조함 / old 확인 실패(보이는 값이 최신이 아닐 수 있음) */
-var SNAP=null,SNAPNEW=0,SNAPWAIT=null,LS='wait',CHK=0;
+var SNAP=null,QUIET=0,SNAPNEW=0,SNAPWAIT=null,LS='wait',CHK=0;
 function hm(t){var d=new Date(t);return d.getHours()+':'+('0'+d.getMinutes()).slice(-2)}
 function setLive(st){LS=st;var el=$('#live');if(!el)return;
   var t=SNAP?SNAP.at:null,d=t?new Date(t):null,day=d&&d.toDateString()!==new Date().toDateString()?(d.getMonth()+1)+'월 '+d.getDate()+'일 ':'',at=t?day+hm(t)+' 기준':'';
@@ -1012,8 +1012,8 @@ function useSnap(s){
   var b=$('#basem');if(b)b.textContent=BASE.y+'년 '+BASE.m+'월'}
 /* 저장 응답에 실려 온 값: 뒤이어 부르는 성공 처리(saved)가 다시 읽지 않고 바로 그린다 */
 if(window.SSO)SSO.onSnap=function(s){SNAPWAIT=null;useSnap(s);setLive('ok');SNAPNEW=1;setTimeout(function(){if(!SNAPNEW)return;SNAPNEW=0;if(!$('#modal').classList.contains('open'))keep(render)},0)};
-function saved(fallback){if(SNAPNEW){SNAPNEW=0;return keep(render)}fallback();checkNow()}
-function applyWait(){if(!SNAPWAIT||$('#modal').classList.contains('open'))return;var s=SNAPWAIT;SNAPWAIT=null;useSnap(s);setLive('ok');keep(render);toast('시트의 최신 값으로 바꿨어요')}
+function saved(fallback){if(SNAPNEW){SNAPNEW=0;return keep(render)}QUIET=1;fallback();checkNow()}
+function applyWait(){if(!SNAPWAIT||$('#modal').classList.contains('open'))return;var s=SNAPWAIT;SNAPWAIT=null;useSnap(s);setLive('ok');keep(render);if(!QUIET)toast('시트의 최신 값으로 바꿨어요');QUIET=0}
 /* 시트를 다시 읽어 대조한다. 도는 사이에 저장이 있었으면 그 결과는 버린다(저장 전 값일 수 있다) */
 function checkNow(user){
   if(CHK){return}
@@ -1022,7 +1022,7 @@ function checkNow(user){
   function stale(){return((SSO.writes||0)!==w)}
   google.script.run.withSuccessHandler(function(r){CHK=0;
     if(stale()){if(SNAP&&LS==='ok')return;return setTimeout(checkNow,(SSO.writes%2)?3000:0)}
-    if(r&&r.same){SNAP.at=r.at;setLive('ok');if(user)toast('최신 값이에요');return}
+    if(r&&r.same){QUIET=0;SNAP.at=r.at;setLive('ok');if(user)toast('최신 값이에요');return}
     if(!r||!r.data)return setLive('old');
     SNAPWAIT=r;applyWait()
   }).withFailureHandler(function(e){CHK=0;
