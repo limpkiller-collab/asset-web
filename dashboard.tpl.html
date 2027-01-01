@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <!--
+  v44.3 (2027.01.01): '이번달 총자산 증감' 카드의 전월 금액을 실제 전월 현금성자산으로 고치고, 증감액에 들어 있는 대출 상환액을 함께 표시
   v44.2 (2027.01.01): 입력창에 저장하지 않은 내용이 있으면 바깥 클릭·×·취소·Esc로 닫기 전에 확인 팝업을 띄운다. 입력창 안에서 드래그하다 바깥에서 손을 떼도 닫히지 않는다
   v44.1 (2027.01.01): 억 단위 금액의 소수점 아래가 .50 이상이면 1억 크게 표시되던 오류 수정(저장값은 정상)
   v44.0 (2026.12.31): 첫 조회를 한 번에 받고(AppScript v14의 start), 그린 뒤 시트와 대조(check)해 다르면 바꾼다. 저장 응답에 실려 온 값으로 모든 화면을 바로 갱신한다. 상태 칩에 기준 시각과 확인 상태를 표시하고, 새로고침은 화면을 유지한 채 다시 읽는다. 받은 금액은 브라우저에 저장하지 않는다.
@@ -261,7 +262,7 @@ function buildShell(){
   $('#app').innerHTML=
   '<div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div>'+
   '<div class="shell"><aside class="nav glass"><div class="logo"><span class="lgo">'+ic('target')+'</span><b>자산관리</b></div><nav>'+nav+'</nav><div class="nfoot"><span>부부합산 자산관리</span></div></aside>'+
-  '<main class="main"><header class="top"><div class="ttl"><h1>자산관리 대시보드 <em>(부부합산)</em></h1><div class="meta"><span class="chip ver">v44.2<span class="sm"> · '+esc(GS_VERSION?'GS '+GS_VERSION:'GS 미상')+'</span></span><span class="chip base"><small>기준년월</small><b id="basem">'+BASE.y+'년 '+BASE.m+'월</b></span></div></div>'+
+  '<main class="main"><header class="top"><div class="ttl"><h1>자산관리 대시보드 <em>(부부합산)</em></h1><div class="meta"><span class="chip ver">v44.3<span class="sm"> · '+esc(GS_VERSION?'GS '+GS_VERSION:'GS 미상')+'</span></span><span class="chip base"><small>기준년월</small><b id="basem">'+BASE.y+'년 '+BASE.m+'월</b></span></div></div>'+
   '<div class="tools"><button class="btn ghost" id="thm" title="라이트·다크 전환">'+ic('sun')+'<span>라이트</span></button><button class="btn ghost" onclick="checkNow(1)" title="새로고침">'+ic('refresh')+'<span>새로고침</span></button>'+
   '<span class="chip live" id="live" role="status"></span></div></header>'+
   '<div id="screen"></div><footer class="foot">자산관리 대시보드 · Google Apps Script 실시간 연동</footer></main>'+
@@ -306,7 +307,7 @@ function scAsset(){
   var kp='<div class="kpis">'+
    kpi('현재 현금성자산',fmtAmt(LAST.현금성),'현금·개인주식 '+fmtAmt(LAST.합산현금)+' · 주식계좌 '+fmtAmt(LAST.주식),{foot:'최근 12개월 '+bdg((sp[11]/sp[0]-1)*100)})+
    kpi('목표 달성률',ach.toFixed(2)+'%','<span class="pill">은퇴 목표의 '+ach.toFixed(2)+'% 달성</span>',{col:'var(--c1)',foot:'목표까지 '+fmtAmt(GOAL-LAST.현금성)})+
-   kpi('이번달 총자산 증감',down?dAmt+'<small class="dpct">('+dPct+')</small>':fmtAmt(MOM,true),(down?'':bdg(momP)+' ')+'<small>전월 대비</small>',{col:down?'var(--c4)':'',foot:'전월 '+fmtAmt(PREV.현금성)+' → '+fmtAmt(LAST.현금성)})+
+   kpi('이번달 총자산 증감',down?dAmt+'<small class="dpct">('+dPct+')</small>':fmtAmt(MOM,true),(down?'':bdg(momP)+' ')+'<small>전월 대비</small>',{col:down?'var(--c4)':'',foot:'전월 '+fmtAmt(PREV.현금성)+' → '+fmtAmt(LAST.현금성)+loanPart()})+
    kpi('주택담보대출 잔액',fmtAmt(Math.abs(LAST.주담대)),'순자산: <b class="pos">'+fmtAmt(LAST.총자산,true)+'</b>',{foot:ASSET.length>12?loanFoot():''})+'</div>';
   var dm='<div class="dm"><div class="dm-l">내 자산 (현금성)</div><div class="dm-t">'+fmtAmt(LAST.현금성)+'</div><div class="dm-c">이번달 '+(down?'<span class="bdg dpill">'+dAmt+'('+dPct+')</span>':bdg(momP,fmtAmt(MOM,true)+' (+'+momP.toFixed(2)+'%)'))+'</div><div class="dm-tiles">'+
    [['목표 달성률',ach.toFixed(2)+'%','은퇴 목표의 '+ach.toFixed(0)+'% 달성'],['이번달 증감',down?'<span class="dpill">'+dAmt+'</span>':fmtAmt(MOM,true),down?'<span class="dpill">('+dPct+')</span> 전월 대비':'▲ +'+momP.toFixed(2)+'% 전월 대비'],['주택담보대출 잔액',fmtAmt(Math.abs(LAST.주담대)),''],['순자산 (현금성−주담대)',fmtAmt(LAST.총자산,true),'']].map(function(t){return'<div class="dt"><small>'+t[0]+'</small><b>'+t[1]+'</b><i>'+t[2]+'</i></div>'}).join('')+'</div></div>';
@@ -524,7 +525,7 @@ if(LIVE.ok){
   MONTHS=ASSET.map(function(a){return a.date});
   LAST=ASSET[ASSET.length-1];
   MOM=nz(latestM.KPI총자산MoM);
-  PREV={현금성:LAST.현금성-MOM};
+  PREV=ASSET[ASSET.length-2]||{현금성:LAST.현금성-MOM,주담대:LAST.주담대};   /* MOM에는 대출 상환액이 들어 있어 빼서 구하면 전월 금액이 틀린다(v44.3) */
   BASE={y:+LAST.date.slice(0,4),m:+LAST.date.slice(5,7)};
   Y0=+ASSET[0].date.slice(0,4);M0=+ASSET[0].date.slice(5,7);
   var _ach=latestPA?nz(latestPA.achievement):0;
@@ -652,6 +653,8 @@ function budgetSeries(p){
     for(var i=0;i<12;i++){if(nz(a[i])||nz(b[i])||nz(c[i]))last=i+1}
     var o=[];for(var j=0;j<last;j++)o.push({y:y,m:j+1,in:nz(a[j]),sv:nz(b[j]),ex:nz(c[j])});return o}
   return null}
+/* 현금성자산 차이와 증감액이 다른 이유(대출 잔액 변화)를 적는다 */
+function loanPart(){var d=LAST.주담대-PREV.주담대;return d?'<br>대출 '+(d>0?'상환 ':'증가 ')+fmtAmt(Math.abs(d))+' 포함':''}
 function loanFoot(){var d=Math.abs(ASSET[ASSET.length-13].주담대||0)-Math.abs(LAST.주담대||0);return d>=0?'전년 대비 '+fmtAmt(d)+' 감소':'전년 대비 '+fmtAmt(-d)+' 증가'}
 
 /* ===== v42.1 편집: 총자산 행 추가·수정·초기화, 가계부 월 일괄 입력, 엑셀 ===== */
