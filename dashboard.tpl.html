@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <!--
+  v44.1 (2027.01.01): 억 단위 금액의 소수점 아래가 .50 이상이면 1억 크게 표시되던 오류 수정(저장값은 정상)
   v44.0 (2026.12.31): 첫 조회를 한 번에 받고(AppScript v14의 start), 그린 뒤 시트와 대조(check)해 다르면 바꾼다. 저장 응답에 실려 온 값으로 모든 화면을 바로 갱신한다. 상태 칩에 기준 시각과 확인 상태를 표시하고, 새로고침은 화면을 유지한 채 다시 읽는다. 받은 금액은 브라우저에 저장하지 않는다.
   v43.1 (2027.01.01): 금액 칸의 식이 계산되지 않고 숫자가 이어 붙던 오류 수정. 읽을 수 없는 금액은 저장하지 않는다
   v43.0 (2026.12.31): 저장할 때 행 번호 대신 연월·사람·항목 이름을 보낸다(AppScript v13 필요). 월 일괄 입력은 한 번에 저장, 계획금액 수정 화면과 새해 계획 만들기 추가, 아직 기록이 없는 달도 이번 달까지 입력 가능.
@@ -160,7 +161,7 @@ function $(s,r){return (r||document).querySelector(s)}
 function $$(s,r){return Array.prototype.slice.call((r||document).querySelectorAll(s))}
 function esc(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
 function comma(n){return Math.round(n).toLocaleString('ko-KR')}
-function fmtAmt(n,sign){if(n==null||isNaN(n))return'—';var a=Math.abs(n),s=n<0?'−':(sign?'+':'');if(Math.round(a/1e4)>=1e4)return s+comma(Number((a/1e8).toFixed(2)))+'.'+(a/1e8).toFixed(2).split('.')[1]+'억';if(a>=1e4)return s+comma(a/1e4)+'만';return s+Math.round(a).toLocaleString('ko-KR')+'원'}
+function fmtAmt(n,sign){if(n==null||isNaN(n))return'—';var a=Math.abs(n),s=n<0?'−':(sign?'+':'');if(Math.round(a/1e4)>=1e4)return s+(a/1e8).toLocaleString('ko-KR',{minimumFractionDigits:2,maximumFractionDigits:2})+'억';if(a>=1e4)return s+comma(a/1e4)+'만';return s+Math.round(a).toLocaleString('ko-KR')+'원'}
 function fmtMan(n){return comma(n/1e4)+'만'}
 function pct(a,b,d){return b?(a/b*100).toFixed(d==null?2:d)+'%':'—'}
 function css(v){return getComputedStyle(document.documentElement).getPropertyValue(v).trim()}
@@ -259,7 +260,7 @@ function buildShell(){
   $('#app').innerHTML=
   '<div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div>'+
   '<div class="shell"><aside class="nav glass"><div class="logo"><span class="lgo">'+ic('target')+'</span><b>자산관리</b></div><nav>'+nav+'</nav><div class="nfoot"><span>부부합산 자산관리</span></div></aside>'+
-  '<main class="main"><header class="top"><div class="ttl"><h1>자산관리 대시보드 <em>(부부합산)</em></h1><div class="meta"><span class="chip ver">v44.0<span class="sm"> · '+esc(GS_VERSION?'GS '+GS_VERSION:'GS 미상')+'</span></span><span class="chip base"><small>기준년월</small><b id="basem">'+BASE.y+'년 '+BASE.m+'월</b></span></div></div>'+
+  '<main class="main"><header class="top"><div class="ttl"><h1>자산관리 대시보드 <em>(부부합산)</em></h1><div class="meta"><span class="chip ver">v44.1<span class="sm"> · '+esc(GS_VERSION?'GS '+GS_VERSION:'GS 미상')+'</span></span><span class="chip base"><small>기준년월</small><b id="basem">'+BASE.y+'년 '+BASE.m+'월</b></span></div></div>'+
   '<div class="tools"><button class="btn ghost" id="thm" title="라이트·다크 전환">'+ic('sun')+'<span>라이트</span></button><button class="btn ghost" onclick="checkNow(1)" title="새로고침">'+ic('refresh')+'<span>새로고침</span></button>'+
   '<span class="chip live" id="live" role="status"></span></div></header>'+
   '<div id="screen"></div><footer class="foot">자산관리 대시보드 · Google Apps Script 실시간 연동</footer></main>'+
