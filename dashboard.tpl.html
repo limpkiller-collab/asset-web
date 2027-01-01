@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <!--
   v44.3 (2027.01.01): '이번달 총자산 증감' 카드의 전월 금액을 실제 전월 현금성자산으로 고치고, 증감액에 들어 있는 대출 상환액을 함께 표시
+  v44.2 (2027.01.01): 입력창에 저장하지 않은 내용이 있으면 바깥 클릭·×·취소·Esc로 닫기 전에 확인 팝업을 띄운다. 입력창 안에서 드래그하다 바깥에서 손을 떼도 닫히지 않는다
   v44.1 (2027.01.01): 억 단위 금액의 소수점 아래가 .50 이상이면 1억 크게 표시되던 오류 수정(저장값은 정상)
   v44.0 (2026.12.31): 첫 조회를 한 번에 받고(AppScript v14의 start), 그린 뒤 시트와 대조(check)해 다르면 바꾼다. 저장 응답에 실려 온 값으로 모든 화면을 바로 갱신한다. 상태 칩에 기준 시각과 확인 상태를 표시하고, 새로고침은 화면을 유지한 채 다시 읽는다. 받은 금액은 브라우저에 저장하지 않는다.
   v43.1 (2027.01.01): 금액 칸의 식이 계산되지 않고 숫자가 이어 붙던 오류 수정. 읽을 수 없는 금액은 저장하지 않는다
@@ -101,7 +102,7 @@ svg{display:block;max-width:100%}
 .foot{text-align:center;font-size:12px;color:var(--ink3);padding:20px 0}
 .dock{display:none}
 #fab{position:fixed;right:22px;bottom:22px;z-index:60;display:flex;flex-direction:column;gap:12px}#fab .btn{box-shadow:0 8px 24px -6px rgba(0,0,0,.35)}
-.mbg{position:fixed;inset:0;z-index:100;background:var(--scrim);display:none;align-items:center;justify-content:center;padding:20px;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}.mbg.open{display:flex}
+.mbg{position:fixed;inset:0;z-index:100;background:var(--scrim);display:none;align-items:center;justify-content:center;padding:20px;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}.mbg.open{display:flex}#cfm{z-index:150;align-items:center;padding:20px}#cfm .md{width:min(380px,100%);border-radius:var(--rl);align-self:center}#cfm h3{font-size:17px;margin-bottom:8px}#cfm p{color:var(--ink2)}#cfm .mf .btn{flex:1}
 .md{width:min(520px,100%);max-height:calc(100vh - 36px);border-radius:var(--rl);display:flex;flex-direction:column;background:var(--mdbg);overflow:hidden}.md.wide{width:min(820px,100%)}
 .mh{display:flex;justify-content:space-between;align-items:center;padding:16px 12px 12px 24px;border-bottom:1px solid var(--line)}.mh h3{font-size:16px}.mb{padding:20px 24px;overflow:auto;flex:1}.mf{display:flex;gap:8px;align-items:center;padding:12px 20px;border-top:1px solid var(--line);flex-wrap:wrap}.sp{flex:1}
 .fld{display:flex;flex-direction:column;gap:4px;margin-bottom:12px;font-size:13px;color:var(--ink2)}.fg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px}
@@ -266,7 +267,7 @@ function buildShell(){
   '<span class="chip live" id="live" role="status"></span></div></header>'+
   '<div id="screen"></div><footer class="foot">자산관리 대시보드 · Google Apps Script 실시간 연동</footer></main>'+
   '<nav class="dock glass">'+DOCK.map(function(d){return'<button data-nav="'+d[0]+'">'+ic(d[2])+'<span>'+d[1]+'</span></button>'}).join('')+'</nav></div>'+
-  '<button id="askfab" class="btn pri" data-act="ask" title="AI 질문">'+ic('chat')+'<span>AI 질문</span></button><div id="modal" class="mbg"></div>';
+  '<button id="askfab" class="btn pri" data-act="ask" title="AI 질문">'+ic('chat')+'<span>AI 질문</span></button><div id="modal" class="mbg"></div><div id="cfm" class="mbg"><div class="md glass" role="alertdialog" aria-modal="true" aria-labelledby="cfm-t" aria-describedby="cfm-d"><div class="mb"><h3 id="cfm-t">이대로 종료하시겠습니까?</h3><p id="cfm-d">지금까지 작성한 내용들은 저장되지 않습니다.</p></div><div class="mf"><button class="btn ghost danger" data-act="cfmquit">종료</button><button class="btn pri" data-act="cfmstay">계속 입력</button></div></div></div>';
   document.addEventListener('click',function(e){var b=e.target.closest('[data-nav]');if(b){var run=function(){go(b.dataset.nav,b.dataset.s)};if(b.closest('.tabs'))keep(run);else run()}});
   $('#thm').onclick=function(){setTheme(document.documentElement.dataset.theme==='dark'?'light':'dark')}
 }
@@ -445,8 +446,25 @@ function scBudget(){
 function drawBudget(){var b=window._bud,mc=b.mc,lab=Array.apply(null,Array(12)).map(function(_,i){return(i+1)+'월'}),ex=b.sums.순지출.map(function(v,i){return i<mc?v/1e4:null}),inc=b.sums.수입.map(function(v,i){return i<mc?v/1e4:null});
   chart($('#c-bplan'),{type:'line',labels:lab,h:230,smooth:false,series:[{name:'수입실적',data:inc,color:'c3',dots:true,area:true},{name:'수입계획',data:lab.map(function(){return b.plan/1e4}),color:'c3',dash:'6 5',width:1.6},{name:'지출실적',data:ex,color:'c2',dots:true},{name:'지출계획',data:lab.map(function(){return b.pex/1e4}),color:'c2',dash:'6 5',width:1.6}],yfmt:axM,tfmt:function(v){return comma(v)+'만'},zero:1})}
 /* ===== 모달 ===== */
-function modal(t,body,foot,wide){var m=$('#modal');m.innerHTML='<div class="md glass'+(wide?' wide':'')+'" role="dialog" aria-modal="true" aria-label="'+esc(t)+'"><div class="mh"><h3>'+t+'</h3><button class="ib" data-act="close" aria-label="닫기">'+ic('x')+'</button></div><div class="mb">'+body+'</div>'+(foot?'<div class="mf">'+foot+'</div>':'')+'</div>';m.classList.add('open');document.body.classList.add('lock')}
-function closeModal(){if(window.AIBUSY)return;$('#modal').classList.remove('open');document.body.classList.remove('lock');redrawAll();applyWait()}
+function modal(t,body,foot,wide){var m=$('#modal');m.innerHTML='<div class="md glass'+(wide?' wide':'')+'" role="dialog" aria-modal="true" aria-label="'+esc(t)+'"><div class="mh"><h3>'+t+'</h3><button class="ib" data-act="close" aria-label="닫기">'+ic('x')+'</button></div><div class="mb">'+body+'</div>'+(foot?'<div class="mf">'+foot+'</div>':'')+'</div>';m.classList.add('open');document.body.classList.add('lock');SIG0=formSig();LASTIN=null}
+/* 저장하지 않은 입력이 있는지: 창을 열었을 때의 값과 비교한다. 금액은 계산한 값으로 비교하고 PIN·파일 칸은 뺀다(v44.2) */
+var SIG0='',LASTIN=null,DOWN=null;
+function formSig(){return[].map.call(document.querySelectorAll('#modal .mb input,#modal .mb select,#modal .mb textarea'),function(el){
+  if(el.type==='password'||el.type==='file')return'';if(el.type==='radio'||el.type==='checkbox')return el.checked?1:0;
+  var v=el.dataset.n?amtOf(el):null;return v===null?el.value:v}).join('\u0001')}
+function dirty(){
+  if(document.getElementById('ai-file'))return!!(BAI.images.length||document.getElementById('ai-text').value.trim());
+  if(document.querySelector('#modal .ai-sum'))return BAI.items.some(function(x){return x.kind!=='skip'&&x.status!=='ok'});
+  return formSig()!==SIG0}
+/* 사용자가 닫으려 할 때. 저장을 마친 뒤에는 묻지 않고 closeModal을 바로 부른다 */
+function askClose(){if(window.AIBUSY||!$('#modal').classList.contains('open'))return;
+  if(!dirty())return closeModal();
+  $('#modal').inert=true;$('#cfm').classList.add('open');$('#cfm [data-act=cfmstay]').focus()}
+function cfmHide(){$('#cfm').classList.remove('open');$('#modal').inert=false}
+function cfmStay(){cfmHide();if(LASTIN&&LASTIN.isConnected)LASTIN.focus({preventScroll:true})}
+document.addEventListener('focusin',function(e){if(e.target.matches('#modal input,#modal select,#modal textarea'))LASTIN=e.target});
+document.addEventListener('pointerdown',function(e){DOWN=e.target},true);
+function closeModal(){if(window.AIBUSY)return;cfmHide();$('#modal').classList.remove('open');document.body.classList.remove('lock');redrawAll();applyWait()}
 function fld(l,id,v,ph,type){return'<label class="fld"><span>'+l+'</span><input id="'+id+'" inputmode="'+(type||'decimal')+'" value="'+(v==null?'':v)+'" placeholder="'+(ph||'0')+'"></label>'}
 function mGoal(){var g=S.goal;modal('목표자산 트래커 설정','<div class="note">목표 현금성자산 도달 시점을 두 가지 방식으로 예측해요.</div>'+fld('목표 금액 (억원)','g-amt',g.amt)+
  '<h4>평균 증감률 방식</h4><div class="opts">'+[6,12,36].map(function(n){return'<label><input type="radio" name="gm" value="avg'+n+'"'+(g.method==='avg'&&g.n===n?' checked':'')+'><span>최근 '+n+'개월 평균</span></label>'}).join('')+'<label><input type="radio" name="gm" value="avgx"'+(g.method==='rate'?' checked':'')+'><span>직접 입력</span></label></div>'+fld('월 증감률 직접 입력 (%)','g-rate',g.method==='rate'?g.rate:'','예: 1.2')+
@@ -459,13 +477,13 @@ function mSim(){var rows=simulate(),plan=function(d){var i=MONTHS.indexOf(d);ret
   var lab=[],sim=[],pl=[],ac=[];for(var i=ASSET.length-12;i<ASSET.length;i++){lab.push(monthLbl(ASSET[i].date));ac.push(ASSET[i].현금성/1e8);pl.push(planAt(i)/1e8);sim.push(null)}
   sim[sim.length-1]=ac[ac.length-1];rows.slice(0,Math.min(rows.length,36)).forEach(function(r){lab.push(monthLbl(r.d));sim.push(r.e/1e8);var ix=MONTHS.length+r.k-1;pl.push(Math.min(planAt(ix),GOAL)/1e8);ac.push(null)});
   chart($('#c-sim'),{type:'line',labels:lab,h:230,series:[{name:'시뮬레이션',data:sim,color:'c1',dash:'4 4',area:true},{name:'계획',data:pl,color:'ink3',dash:'6 5',width:1.6},{name:'실제',data:ac,color:'c3'}],yfmt:axE,tfmt:function(v){return v.toFixed(2)+'억'},marks:[{v:S.goal.amt,label:'목표 '+S.goal.amt+'억',color:'c4'}]})}
-document.addEventListener('click',function(e){var b=e.target.closest('[data-act]'),bg=e.target.id==='modal';if(bg)return closeModal();if(!b)return;var a=b.dataset.act;
- if(a==='close')closeModal();else if(a==='goal')mGoal();else if(a==='sim')mSim();else if(a==='rowadd')mRow();else if(a==='rowedit')mRow(b.dataset.r);
+document.addEventListener('click',function(e){var b=e.target.closest('[data-act]'),bg=e.target.id==='modal';if(bg){if(DOWN===e.target)askClose();return}/* 안에서 누르고 바깥에서 떼도 click 대상은 바깥이 되므로 누른 곳도 본다 */if(!b)return;var a=b.dataset.act;
+ if(a==='close')askClose();else if(a==='cfmstay')cfmStay();else if(a==='cfmquit')closeModal();else if(a==='goal')mGoal();else if(a==='sim')mSim();else if(a==='rowadd')mRow();else if(a==='rowedit')mRow(b.dataset.r);
  else if(a==='xls')doXls(b);else if(a==='ai')aiOpen();else if(a==='airead')aiAnalyze();else if(a==='aiback')aiInput();else if(a==='aisave')aiCommit();else if(a==='aifile')document.getElementById('ai-file').click();else if(a==='aidel'){BAI.images.splice(+b.dataset.i,1);aiThumbs()}
  else if(a==='bulk')mBulk(+b.dataset.m);else if(a==='bkprev')bkPrev(b.dataset.c);else if(a==='bulksave')doBulkSave();else if(a==='plan')mPlan();else if(a==='plansave')doPlanSave();else if(a==='planyear')doPlanYear();else if(a==='rowsave')doRowSave();else if(a==='reset')doRowZero();
  else if(a==='ask')mAsk();else if(a==='asksend')aqSend();else if(a==='askreset')aqReset();else if(a==='askex')aqAsk(AQ_CFG.examples[+b.dataset.i])
  else if(a==='goalsave')goalSave()});
-document.addEventListener('keydown',function(e){if(e.key==='Escape')closeModal()});
+document.addEventListener('keydown',function(e){if(e.key!=='Escape'||e.repeat||e.isComposing)return;if($('#cfm').classList.contains('open'))cfmStay();else askClose()});
 function AFTER(){bindSeg();if(S.screen==='asset')drawAsset();if(S.screen==='insight')drawInsight();if(S.screen==='budget')drawBudget();
   $$('.nsub button').forEach(function(b){var on=b.dataset.nav===S.screen&&b.dataset.s===(S.screen==='insight'?S.bi:S.bud);b.classList.toggle('on',on)});
   $$('.ni').forEach(function(b){b.classList.toggle('on',b.dataset.nav===S.screen)});$$('.dock button').forEach(function(b){b.classList.toggle('on',b.dataset.nav===S.screen)});
