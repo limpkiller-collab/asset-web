@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <!--
+  v44.4 (2027.01.02): 전월말(기준년월) 기준으로 말일 미도래 이번달을 정상 데이터에서 제외. 계획 곡선(planAt) 중간 누락 월은 앞뒤 계획값으로 보간해 급락(-21억) 방지, 월별 수입/지출 현황도 기준년월까지만 표시
   v44.3 (2027.01.01): '이번달 총자산 증감' 카드의 전월 금액을 실제 전월 현금성자산으로 고치고, 증감액에 들어 있는 대출 상환액을 함께 표시
   v44.2 (2027.01.01): 입력창에 저장하지 않은 내용이 있으면 바깥 클릭·×·취소·Esc로 닫기 전에 확인 팝업을 띄운다. 입력창 안에서 드래그하다 바깥에서 손을 떼도 닫히지 않는다
   v44.1 (2027.01.01): 억 단위 금액의 소수점 아래가 .50 이상이면 1억 크게 표시되던 오류 수정(저장값은 정상)
@@ -262,7 +263,7 @@ function buildShell(){
   $('#app').innerHTML=
   '<div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div>'+
   '<div class="shell"><aside class="nav glass"><div class="logo"><span class="lgo">'+ic('target')+'</span><b>자산관리</b></div><nav>'+nav+'</nav><div class="nfoot"><span>부부합산 자산관리</span></div></aside>'+
-  '<main class="main"><header class="top"><div class="ttl"><h1>자산관리 대시보드 <em>(부부합산)</em></h1><div class="meta"><span class="chip ver">v44.3<span class="sm"> · '+esc(GS_VERSION?'GS '+GS_VERSION:'GS 미상')+'</span></span><span class="chip base"><small>기준년월</small><b id="basem">'+BASE.y+'년 '+BASE.m+'월</b></span></div></div>'+
+  '<main class="main"><header class="top"><div class="ttl"><h1>자산관리 대시보드 <em>(부부합산)</em></h1><div class="meta"><span class="chip ver">v44.4<span class="sm"> · '+esc(GS_VERSION?'GS '+GS_VERSION:'GS 미상')+'</span></span><span class="chip base"><small>기준년월</small><b id="basem">'+BASE.y+'년 '+BASE.m+'월</b></span></div></div>'+
   '<div class="tools"><button class="btn ghost" id="thm" title="라이트·다크 전환">'+ic('sun')+'<span>라이트</span></button><button class="btn ghost" onclick="checkNow(1)" title="새로고침">'+ic('refresh')+'<span>새로고침</span></button>'+
   '<span class="chip live" id="live" role="status"></span></div></header>'+
   '<div id="screen"></div><footer class="foot">자산관리 대시보드 · Google Apps Script 실시간 연동</footer></main>'+
@@ -540,13 +541,19 @@ function nz(v){v=Number(v);return isFinite(v)?v:0}
 var SNAP0={{snapJSON}};
 hydrate({{monthlyJSON}},{{planActualJSON}},{{budgetJSON}});
 function mkeyAt(i){var t=Y0*12+(M0-1)+i;return Math.floor(t/12)+'-'+('0'+(t%12+1)).slice(-2)}
+function ymDiff(a,b){return(+a.slice(0,4)-+b.slice(0,4))*12+(+a.slice(5,7)-+b.slice(5,7))}
 function planAt(i){
   var k=mkeyAt(i),v=PLANMAP[k];if(v!=null)return v;
   if(!PLANKEYS.length)return 0;
   if(k<PLANKEYS[0])return PLANMAP[PLANKEYS[0]];
-  var n=PLANKEYS.length,e=PLANMAP[PLANKEYS[n-1]],s=PLANMAP[PLANKEYS[Math.max(0,n-13)]],st=(e-s)/Math.max(1,Math.min(12,n-1));
-  var ly=+PLANKEYS[n-1].slice(0,4),lm=+PLANKEYS[n-1].slice(5,7),d=(+k.slice(0,4)-ly)*12+(+k.slice(5,7)-lm);
-  return e+st*d}
+  var n=PLANKEYS.length,lastK=PLANKEYS[n-1];
+  if(k<lastK){
+    var hi=0;while(hi<n&&PLANKEYS[hi]<k)hi++;
+    var pK=PLANKEYS[hi-1],nK=PLANKEYS[hi],span=ymDiff(nK,pK);
+    return span>0?PLANMAP[pK]+(PLANMAP[nK]-PLANMAP[pK])*(ymDiff(k,pK)/span):PLANMAP[pK];
+  }
+  var e=PLANMAP[lastK],s=PLANMAP[PLANKEYS[Math.max(0,n-13)]],st=(e-s)/Math.max(1,Math.min(12,n-1));
+  return e+st*ymDiff(k,lastK)}
 if(PLANKEYS.length){var _py=+PLANKEYS[PLANKEYS.length-1].slice(0,4);S.planEnd=PLANEND.filter(function(y){return y>=_py})[0]||PLANEND[PLANEND.length-1]}
 /* 목표 자산 설정 (브라우저 저장 — 키는 asset: 접두) */
 function lsGet(k){try{return localStorage.getItem(k)}catch(e){return null}}
@@ -644,13 +651,14 @@ function loadTS(cb){
   if(!gsOK()){TSERR='서버 연결 없음';return cb()}
   google.script.run.withSuccessHandler(function(res){if(!res||res.error||!res.data){TSERR=(res&&res.error)||'데이터 없음'}else{TS=res.data}cb()}).withFailureHandler(function(err){TSERR=String(err&&err.message||err);cb()}).getBudgetTimeSeries()
 }
-/* 자산관리 화면의 "월별 수입/지출 현황" 기간 선택. 반환: [{y,m,in,sv,ex}] 또는 null(로딩 중) */
+function shiftYM(y,m,dm){var t=y*12+(m-1)+dm;return Math.floor(t/12)+'-'+('0'+(t%12+1)).slice(-2)}
+/* 자산관리 화면의 "월별 수입/지출 현황" 기간 선택(전월말 기준년월까지만 표시, 말일 미도래 이번달 제외). 반환: [{y,m,in,sv,ex}] 또는 null(로딩 중) */
 function budgetSeries(p){
-  var now=new Date(),y=now.getFullYear(),mo=('0'+(now.getMonth()+1)).slice(-2),curYM=y+'-'+mo,from;
-  if(p==='올해')from=y+'-01';else if(p==='1y')from=(y-1)+'-'+mo;else if(p==='2y')from=(y-2)+'-'+mo;else if(p==='3y')from=(y-3)+'-'+mo;else from='0000-00';
-  if(TS){var out=[];TS.labels.forEach(function(l,i){var k=ymKey(l);if(k>=from&&k<=curYM)out.push({y:+k.slice(0,4),m:+k.slice(5,7),in:nz(TS.수입[i]),sv:nz(TS.저축성[i]),ex:nz(TS.지출[i])})});return out}
+  var y=BASE.y,m=BASE.m,baseYM=y+'-'+('0'+m).slice(-2),from;
+  if(p==='올해')from=y+'-01';else if(p==='1y')from=shiftYM(y,m,-11);else if(p==='2y')from=shiftYM(y,m,-23);else if(p==='3y')from=shiftYM(y,m,-35);else from='0000-00';
+  if(TS){var out=[];TS.labels.forEach(function(l,i){var k=ymKey(l);if(k>=from&&k<=baseYM)out.push({y:+k.slice(0,4),m:+k.slice(5,7),in:nz(TS.수입[i]),sv:nz(TS.저축성[i]),ex:nz(TS.지출[i])})});return out}
   if(p==='올해'&&budgetInit){var last=0,a=budgetInit.수입||Z12,b=budgetInit.저축성||Z12,c=budgetInit.지출||Z12;
-    for(var i=0;i<12;i++){if(nz(a[i])||nz(b[i])||nz(c[i]))last=i+1}
+    for(var i=0;i<m;i++){if(nz(a[i])||nz(b[i])||nz(c[i]))last=i+1}
     var o=[];for(var j=0;j<last;j++)o.push({y:y,m:j+1,in:nz(a[j]),sv:nz(b[j]),ex:nz(c[j])});return o}
   return null}
 /* 현금성자산 차이와 증감액이 다른 이유(대출 잔액 변화)를 적는다 */
