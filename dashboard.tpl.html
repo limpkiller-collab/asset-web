@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <!--
-  v43.2 (2027.01.01): 억 단위 금액의 소수점 아래가 .50 이상이면 1억 크게 표시되던 오류 수정(저장값은 정상). 새로고침·다시 시도가 옛 화면을 열던 주소 수정
+  v44.1 (2027.01.01): 억 단위 금액의 소수점 아래가 .50 이상이면 1억 크게 표시되던 오류 수정(저장값은 정상)
+  v44.0 (2026.12.31): 첫 조회를 한 번에 받고(AppScript v14의 start), 그린 뒤 시트와 대조(check)해 다르면 바꾼다. 저장 응답에 실려 온 값으로 모든 화면을 바로 갱신한다. 상태 칩에 기준 시각과 확인 상태를 표시하고, 새로고침은 화면을 유지한 채 다시 읽는다. 받은 금액은 브라우저에 저장하지 않는다.
   v43.1 (2027.01.01): 금액 칸의 식이 계산되지 않고 숫자가 이어 붙던 오류 수정. 읽을 수 없는 금액은 저장하지 않는다
   v43.0 (2026.12.31): 저장할 때 행 번호 대신 연월·사람·항목 이름을 보낸다(AppScript v13 필요). 월 일괄 입력은 한 번에 저장, 계획금액 수정 화면과 새해 계획 만들기 추가, 아직 기록이 없는 달도 이번 달까지 입력 가능.
   v42.5 (2026.12.31): 기능 점검 수정. 새 행 추가는 이미 있는 달의 행에 저장, 중복 연월은 값이 있는 첫 행 사용, 벤츠캐피탈 음수 보존, 저장 실패 때 입력창 유지, 초기화 때 연월 유지, 빈 새해 구간이면 전년도로 시작. 서버(.gs) 변경 없음.
@@ -42,7 +43,7 @@ svg{display:block;max-width:100%}
 .btn.pri{background:var(--c1);color:var(--onc1);}.btn.pri.alt{background:var(--ink);color:var(--bgsolid);box-shadow:none}.btn.danger{color:var(--c4)}
 .ib{display:inline-grid;place-items:center;min-width:44px;min-height:44px;border-radius:12px;color:var(--ink2)}.ib:hover{background:var(--hov);color:var(--ink)}.ib .ic{width:18px;height:18px}.ib.mini{min-width:28px;min-height:28px;vertical-align:middle;margin-left:2px}.ib.mini .ic{width:14px;height:14px}
 .chip{display:inline-flex;align-items:center;gap:8px;min-height:34px;padding:0 12px;border-radius:99px;background:var(--glass2);border:1px solid var(--gb);font-size:12px;font-weight:500;color:var(--ink2)}
-.chip.live i{width:7px;height:7px;border-radius:50%;background:var(--c3);box-shadow:0 0 0 3px var(--c3a)}.chip.base small{font-size:12px;color:var(--ink3)}.chip.base{white-space:nowrap}.chip.base b{color:var(--ink)}.chip .sm{color:var(--ink3)}
+.chip.live[data-st=wait] i{background:#f5a623;box-shadow:none}.chip.live[data-st=old]{color:var(--c4)}.chip.live[data-st=old] i{background:var(--c4);box-shadow:none}.chip.live i{width:7px;height:7px;border-radius:50%;background:var(--c3);box-shadow:0 0 0 3px var(--c3a)}.chip.base small{font-size:12px;color:var(--ink3)}.chip.base{white-space:nowrap}.chip.base b{color:var(--ink)}.chip .sm{color:var(--ink3)}
 .card{border-radius:var(--rl);padding:20px;min-width:0}
 .ch{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:16px;flex-wrap:wrap}.ch h3,.gt-top h3{font-size:16px;font-weight:700;letter-spacing:0}.cs{font-size:12px;color:var(--ink3);margin-top:2px;line-height:1.45}
 .card h4{font-size:13px;color:var(--ink2);margin:16px 0 8px}
@@ -259,9 +260,9 @@ function buildShell(){
   $('#app').innerHTML=
   '<div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div>'+
   '<div class="shell"><aside class="nav glass"><div class="logo"><span class="lgo">'+ic('target')+'</span><b>자산관리</b></div><nav>'+nav+'</nav><div class="nfoot"><span>부부합산 자산관리</span></div></aside>'+
-  '<main class="main"><header class="top"><div class="ttl"><h1>자산관리 대시보드 <em>(부부합산)</em></h1><div class="meta"><span class="chip ver">v43.2<span class="sm"> · '+esc(GS_VERSION?'GS '+GS_VERSION:'GS 미상')+'</span></span><span class="chip base"><small>기준년월</small><b>'+BASE.y+'년 '+BASE.m+'월</b></span></div></div>'+
-  '<div class="tools"><button class="btn ghost" id="thm" title="라이트·다크 전환">'+ic('sun')+'<span>라이트</span></button><button class="btn ghost" onclick="SSO.refresh()" title="새로고침">'+ic('refresh')+'<span>새로고침</span></button>'+
-  '<span class="chip live"><i></i>'+updChip()+'</span></div></header>'+
+  '<main class="main"><header class="top"><div class="ttl"><h1>자산관리 대시보드 <em>(부부합산)</em></h1><div class="meta"><span class="chip ver">v44.1<span class="sm"> · '+esc(GS_VERSION?'GS '+GS_VERSION:'GS 미상')+'</span></span><span class="chip base"><small>기준년월</small><b id="basem">'+BASE.y+'년 '+BASE.m+'월</b></span></div></div>'+
+  '<div class="tools"><button class="btn ghost" id="thm" title="라이트·다크 전환">'+ic('sun')+'<span>라이트</span></button><button class="btn ghost" onclick="checkNow(1)" title="새로고침">'+ic('refresh')+'<span>새로고침</span></button>'+
+  '<span class="chip live" id="live" role="status"></span></div></header>'+
   '<div id="screen"></div><footer class="foot">자산관리 대시보드 · Google Apps Script 실시간 연동</footer></main>'+
   '<nav class="dock glass">'+DOCK.map(function(d){return'<button data-nav="'+d[0]+'">'+ic(d[2])+'<span>'+d[1]+'</span></button>'}).join('')+'</nav></div>'+
   '<button id="askfab" class="btn pri" data-act="ask" title="AI 질문">'+ic('chat')+'<span>AI 질문</span></button><div id="modal" class="mbg"></div>';
@@ -444,7 +445,7 @@ function drawBudget(){var b=window._bud,mc=b.mc,lab=Array.apply(null,Array(12)).
   chart($('#c-bplan'),{type:'line',labels:lab,h:230,smooth:false,series:[{name:'수입실적',data:inc,color:'c3',dots:true,area:true},{name:'수입계획',data:lab.map(function(){return b.plan/1e4}),color:'c3',dash:'6 5',width:1.6},{name:'지출실적',data:ex,color:'c2',dots:true},{name:'지출계획',data:lab.map(function(){return b.pex/1e4}),color:'c2',dash:'6 5',width:1.6}],yfmt:axM,tfmt:function(v){return comma(v)+'만'},zero:1})}
 /* ===== 모달 ===== */
 function modal(t,body,foot,wide){var m=$('#modal');m.innerHTML='<div class="md glass'+(wide?' wide':'')+'" role="dialog" aria-modal="true" aria-label="'+esc(t)+'"><div class="mh"><h3>'+t+'</h3><button class="ib" data-act="close" aria-label="닫기">'+ic('x')+'</button></div><div class="mb">'+body+'</div>'+(foot?'<div class="mf">'+foot+'</div>':'')+'</div>';m.classList.add('open');document.body.classList.add('lock')}
-function closeModal(){if(window.AIBUSY)return;$('#modal').classList.remove('open');document.body.classList.remove('lock');redrawAll()}
+function closeModal(){if(window.AIBUSY)return;$('#modal').classList.remove('open');document.body.classList.remove('lock');redrawAll();applyWait()}
 function fld(l,id,v,ph,type){return'<label class="fld"><span>'+l+'</span><input id="'+id+'" inputmode="'+(type||'decimal')+'" value="'+(v==null?'':v)+'" placeholder="'+(ph||'0')+'"></label>'}
 function mGoal(){var g=S.goal;modal('목표자산 트래커 설정','<div class="note">목표 현금성자산 도달 시점을 두 가지 방식으로 예측해요.</div>'+fld('목표 금액 (억원)','g-amt',g.amt)+
  '<h4>평균 증감률 방식</h4><div class="opts">'+[6,12,36].map(function(n){return'<label><input type="radio" name="gm" value="avg'+n+'"'+(g.method==='avg'&&g.n===n?' checked':'')+'><span>최근 '+n+'개월 평균</span></label>'}).join('')+'<label><input type="radio" name="gm" value="avgx"'+(g.method==='rate'?' checked':'')+'><span>직접 입력</span></label></div>'+fld('월 증감률 직접 입력 (%)','g-rate',g.method==='rate'?g.rate:'','예: 1.2')+
@@ -480,23 +481,24 @@ var GS_VERSION = '{{scriptVersion}}';
 var EMBED_THEME = '{{embedTheme}}' || '';
 function ymKey(d){var m=String(d||'').match(/^(\d{4})-(\d{1,2})$/);return m?m[1]+'-'+('0'+m[2]).slice(-2):String(d||'')}
 /* 원본 시트 행 중복·역순 방어: 같은 연월은 값이 있는 첫 행만 쓴다(v42.5). 뒤에 붙은 중복 행은 합계 수식이 달라 값이 부풀 수 있다 */
-var monthly=(function(){
-  var _raw={{monthlyJSON}},_byM={};
+function dedupM(_raw){
+  var _byM={};
   _raw.forEach(function(d){var k=ymKey(d.date);if(!k)return;var p=_byM[k];if(!p||(!nz(p.현금성)&&!nz(p.주식)&&(nz(d.현금성)||nz(d.주식))))_byM[k]=d});
-  return Object.keys(_byM).sort().map(function(k){return _byM[k]});
-})();
-var planActual={{planActualJSON}};
-var budgetInit={{budgetJSON}};
+  return Object.keys(_byM).sort().map(function(k){return _byM[k]})}
+var LIVE={ok:false,yearsInit:false},monthly=[],planActual=[],budgetInit=null,latestM,latestPA;
+var ASSET=[],MONTHS=[],LAST={},PREV={},BASE={y:new Date().getFullYear(),m:1},GOAL=1.5e9,MOM=0,Y0=2021,M0=1,PLANEND=[2026,2027,2028,2030,2032,2035];
+var PLANMAP={},PLANKEYS=[];
+/* 서버 값 → 화면이 쓰는 값. 처음 열 때와, 저장·대조로 새 값을 받았을 때 같은 함수를 쓴다(v44) */
+function hydrate(m,p,b){
+monthly=dedupM(m||[]);planActual=p||[];budgetInit=b;
 /* 기준년월 = 전월 (현재월 자산 데이터는 미완성) */
 var _bn=new Date();_bn.setDate(1);_bn.setMonth(_bn.getMonth()-1);
 var _baseYM=_bn.getFullYear()+'-'+String(_bn.getMonth()+1).padStart(2,'0');
-var latestM=monthly.filter(function(d){return ymKey(d.date)<=_baseYM&&((d.현금성||0)>0||(d.주식||0)>0)}).slice(-1)[0]
+latestM=monthly.filter(function(d){return ymKey(d.date)<=_baseYM&&((d.현금성||0)>0||(d.주식||0)>0)}).slice(-1)[0]
   ||monthly.filter(function(d){return ymKey(d.date)<=_baseYM}).slice(-1)[0]||monthly[monthly.length-1];
-var latestPA=planActual.filter(function(d){return d.actual!==null&&ymKey(d.date)<=_baseYM}).slice(-1)[0]
+latestPA=planActual.filter(function(d){return d.actual!==null&&ymKey(d.date)<=_baseYM}).slice(-1)[0]
   ||planActual.filter(function(d){return d.actual!==null}).slice(-1)[0];
-var LIVE={ok:!!latestM,yearsInit:false};
-function nz(v){v=Number(v);return isFinite(v)?v:0}
-var ASSET=[],MONTHS=[],LAST={},PREV={},BASE={y:new Date().getFullYear(),m:1},GOAL=1.5e9,MOM=0,Y0=2021,M0=1,PLANEND=[2026,2027,2028,2030,2032,2035];
+LIVE.ok=!!latestM;
 if(LIVE.ok){
   ASSET=monthly.filter(function(d){return ymKey(d.date)<=ymKey(latestM.date)}).map(function(d){
     var o={date:ymKey(d.date),상은계:nz(d.상은계),아영계:nz(d.아영계),주식:nz(d.주식),현금성:nz(d.현금성),합산현금:nz(d.합산현금),주담대:nz(d.주담대)};
@@ -511,9 +513,13 @@ if(LIVE.ok){
   GOAL=_ach>0?LAST.현금성/(_ach/100):1.5e9;
 }
 /* 계획 곡선: planActual.plan(원) — 마지막 계획월 이후는 최근 12개월 기울기로 연장 */
-var PLANMAP={},PLANKEYS=[];
+PLANMAP={};
 planActual.forEach(function(d){if(d.plan!=null&&isFinite(d.plan)){PLANMAP[ymKey(d.date)]=+d.plan}});
 PLANKEYS=Object.keys(PLANMAP).sort();
+}
+function nz(v){v=Number(v);return isFinite(v)?v:0}
+var SNAP0={{snapJSON}};
+hydrate({{monthlyJSON}},{{planActualJSON}},{{budgetJSON}});
 function mkeyAt(i){var t=Y0*12+(M0-1)+i;return Math.floor(t/12)+'-'+('0'+(t%12+1)).slice(-2)}
 function planAt(i){
   var k=mkeyAt(i),v=PLANMAP[k];if(v!=null)return v;
@@ -603,12 +609,14 @@ function loadFull(cb){
   if(!gsOK()){FULLERR='서버 연결 없음';return cb()}
   google.script.run.withSuccessHandler(function(res){
     if(!res||res.error||!res.data){FULLERR=(res&&res.error)||'데이터 없음';return cb()}
-    var rows=res.data.map(function(r){return{rowIndex:r.rowIndex,date:ymKey(r.date),상은입출:nz(r.상은_입출금),상은예적:nz(r.상은_예적금),상은개인:nz(r.상은_개인주식),상은마통:nz(r.상은_마통),상은계:nz(r.상은_계),아영입출:nz(r.아영_입출금),아영예적:nz(r.아영_예적금),아영벤츠:nz(r.아영_벤츠),아영계:nz(r.아영_계),소계:nz(r.합산),주식:nz(r.주식),현금성:nz(r.현금성),주담대:nz(r.주담대),총자산:nz(r.총계)}});
+    setFull(res.data);cb()}).withFailureHandler(function(err){FULLERR=String(err&&err.message||err);cb()}).getAssetFullData()
+}
+function setFull(data){
+    var rows=data.map(function(r){return{rowIndex:r.rowIndex,date:ymKey(r.date),상은입출:nz(r.상은_입출금),상은예적:nz(r.상은_예적금),상은개인:nz(r.상은_개인주식),상은마통:nz(r.상은_마통),상은계:nz(r.상은_계),아영입출:nz(r.아영_입출금),아영예적:nz(r.아영_예적금),아영벤츠:nz(r.아영_벤츠),아영계:nz(r.아영_계),소계:nz(r.합산),주식:nz(r.주식),현금성:nz(r.현금성),주담대:nz(r.주담대),총자산:nz(r.총계)}});
     rows.sort(function(a,b){return a.date<b.date?1:(a.date>b.date?-1:0)});
     FULL=rows;
     var byD={};rows.forEach(function(r){byD[r.date]=byD[r.date]||mainRow(r.date)});
     ASSET.forEach(function(a){var r=byD[a.date];if(r){['상은입출','상은예적','상은개인','상은마통','아영입출','아영예적','아영벤츠'].forEach(function(k){a[k]=r[k]})}});
-    cb()}).withFailureHandler(function(err){FULLERR=String(err&&err.message||err);cb()}).getAssetFullData()
 }
 /* 수입·저축·지출 월별 시계열(다년) */
 var TS=null,TSERR=null,TSBUSY=false;
@@ -701,8 +709,8 @@ function doRowSave(){
   if(!gsOK()){toast('서버 호출을 사용할 수 없어요. 새로고침 후 다시 시도해 주세요',1);return}
   function after(res){
     if(!res||res.error){fail((res&&res.error)||'응답이 비었어요');return}
-    saveBusy(false);closeModal();toast((isNew?'추가':'수정')+' 완료 · 다른 화면 수치는 새로고침 후 반영돼요');
-    reloadFull(function(){if(S.screen==='assets')keep(render)})}
+    saveBusy(false);closeModal();toast((isNew?'추가':'수정')+' 완료');
+    saved(function(){reloadFull(function(){if(S.screen==='assets')keep(render)})})}
   function fail(err){saveBusy(false);toast(saveErr(err),1)}
   saveBusy(true);
   google.script.run.withSuccessHandler(after).withFailureHandler(fail).saveAssetMonth(data)}
@@ -714,7 +722,7 @@ function doRowZero(){
   google.script.run.withSuccessHandler(function(res){
     saveBusy(false);
     if(!res||res.error){toast(saveErr((res&&res.error)||'응답이 비었어요'),1);return}
-    closeModal();toast('초기화 완료 · 다른 화면 수치는 새로고침 후 반영돼요');reloadFull(function(){if(S.screen==='assets')keep(render)})
+    closeModal();toast('초기화 완료');saved(function(){reloadFull(function(){if(S.screen==='assets')keep(render)})})
   }).withFailureHandler(function(err){saveBusy(false);toast(saveErr(err),1)}).saveAssetMonth({date:d,상은_입출금:0,상은_예적금:0,상은_개인주식:0,상은_마통:0,아영_입출금:0,아영_예적금:0,아영_벤츠:0,주식:0,주담대:0})}
 /* ----- 가계부 월 일괄 입력 ----- */
 var _bk=[],_bkWho='',_bkM=0,_bkCats=['수입','저축성','순지출'],_bkLbl={수입:'수입',저축성:'저축성지출',순지출:'순지출'};
@@ -749,8 +757,8 @@ function budSave(who,n,call){
   saveBusy(true);
   call(google.script.run.withSuccessHandler(function(res){
     if(!res||res.error){fail((res&&res.error)||'응답이 비었어요');return}
-    saveBusy(false);closeModal();toast(n+'건 저장 완료 · 다른 화면 수치는 새로고침 후 반영돼요');
-    reloadBudget(who,yr,function(){if(S.screen==='budget'||S.screen==='insight')keep(render)})
+    saveBusy(false);closeModal();toast(n+'건 저장 완료');
+    saved(function(){reloadBudget(who,yr,function(){if(S.screen==='budget'||S.screen==='insight')keep(render)})})
   }).withFailureHandler(fail))}
 /* 서버가 새 저장 탭(db_)을 읽는 중인지: 그때만 항목에 itemId가 온다 */
 function dbMode(){return Object.keys(BCACHE).some(function(k){var it=BCACHE[k]&&BCACHE[k].items;return it&&Object.keys(it).some(function(n){return it[n].itemId})})}
@@ -785,7 +793,9 @@ function doPlanYear(){
   saveBusy(true);
   google.script.run.withSuccessHandler(function(res){
     if(!res||res.error){fail((res&&res.error)||'응답이 비었어요');return}
-    saveBusy(false);AVAIL=AVAIL.concat([y]);S.budYear=y;
+    saveBusy(false);S.budYear=y;
+    if(SNAPNEW){SNAPNEW=0;closeModal();toast(y+'년 계획을 만들었어요');keep(render);return}
+    if(AVAIL.indexOf(y)<0)AVAIL=AVAIL.concat([y]);
     ['상은_','아영_'].forEach(function(k){delete BCACHE[k+y]});BY[y]=undefined;   /* 빈 응답이 남아 있으면 버린다 */
     loadYear(y,function(){closeModal();toast(y+'년 계획을 만들었어요');keep(render)})
   }).withFailureHandler(fail).startBudgetYear(y)}
@@ -964,7 +974,7 @@ async function aiCommit(){
       if(res.ok){ok++;it.status='ok';it.on=false;it.current=res.written;years[it.year]=1}else{fail++;it.status=res.error||'오류'}});
     AIBUSY=false;
     var ys=Object.keys(years).map(Number);
-    if(ys.length)aiReloadYears(person,ys);
+    if(ys.length)saved(function(){aiReloadYears(person,ys)});
     if(fail){aiReview();toast(ok+'건 저장 · '+fail+'건 실패 — 실패 사유를 확인하세요',1)}
     else{closeModal();toast(person+' 가계부 '+ok+'건 저장했어요')}
   }catch(e){aiErr(e,'review')}}
@@ -1013,8 +1023,46 @@ function reloadFull(cb){FULL=null;FULLERR=null;_lfRaw(cb)}
 function reloadBudget(who,yr,cb){delete BCACHE[who+'_'+yr];BY[yr]=undefined;delete TOT[yr];TS=null;TSERR=null;_ltRaw(function(){});loadYear(yr,cb)}
 var _loadYearRaw=loadYear,_ly={};
 loadYear=function(yr,cb){if(BY[yr]!==undefined)return cb();(_ly[yr]=_ly[yr]||[]).push(cb);if(_ly[yr].length>1)return;_loadYearRaw(yr,function(){var q=_ly[yr];_ly[yr]=null;q.forEach(function(f){f()})})};
-function updChip(){var e=document.getElementById('srv-upd'),t=e?e.textContent.trim():'';if(!t)return'';var i=t.indexOf(' ');
-  return i>0?'<span class="mx">'+esc(t.slice(0,i+1))+'</span>'+esc(t.slice(i+1))+'<span class="mx"> 로드</span>':esc(t)+'<span class="mx"> 로드</span>'}
+/* ----- 값의 기준 시각과 시트 대조(v44) -----
+   SNAP={hash,at}. 상태: wait 확인 중 / ok 시트와 대조함 / old 확인 실패(보이는 값이 최신이 아닐 수 있음) */
+var SNAP=null,QUIET=0,SNAPNEW=0,SNAPWAIT=null,LS='wait',CHK=0;
+function hm(t){var d=new Date(t);return d.getHours()+':'+('0'+d.getMinutes()).slice(-2)}
+function setLive(st){LS=st;var el=$('#live');if(!el)return;
+  var t=SNAP?SNAP.at:null,d=t?new Date(t):null,day=d&&d.toDateString()!==new Date().toDateString()?(d.getMonth()+1)+'월 '+d.getDate()+'일 ':'',at=t?day+hm(t)+' 기준':'';
+  el.dataset.st=st;el.innerHTML='<i></i>'+(st==='ok'?at:st==='wait'?(at?'<span class="mx">'+at+' · </span>':'')+'확인 중':(at||'')+'<span> · 확인 실패</span>');
+  el.title=st==='ok'?'시트에서 읽은 시각이에요':st==='wait'?'보이는 값이 시트의 최신 값과 같은지 확인하고 있어요':'최신 값인지 확인하지 못했어요. 새로고침을 눌러 주세요'}
+/* 받은 묶음을 화면 값으로 바꾼다. 그리는 일은 부른 쪽에서 한다 */
+function useSnap(s){
+  SNAP={hash:s.hash,at:s.at};
+  hydrate(s.data.monthly,s.data.planActual,s.data.budget);
+  BCACHE={};BY={};TOT={};Object.keys(s.data.persons).forEach(function(k){if(s.data.persons[k])BCACHE[k]=s.data.persons[k]});
+  if(LIVE.yearsInit){var any=BCACHE['상은_'+S.budYear]||BCACHE['아영_'+S.budYear];if(any&&any.years)AVAIL=any.years.map(Number).sort()}
+  FULL=null;FULLERR=null;if(s.data.full)setFull(s.data.full);
+  TS=s.data.ts||null;TSERR=null;
+  var b=$('#basem');if(b)b.textContent=BASE.y+'년 '+BASE.m+'월'}
+/* 저장 응답에 실려 온 값: 뒤이어 부르는 성공 처리(saved)가 다시 읽지 않고 바로 그린다 */
+if(window.SSO)SSO.onSnap=function(s){SNAPWAIT=null;useSnap(s);setLive('ok');SNAPNEW=1;setTimeout(function(){if(!SNAPNEW)return;SNAPNEW=0;if(!$('#modal').classList.contains('open'))keep(render)},0)};
+function saved(fallback){if(SNAPNEW){SNAPNEW=0;return keep(render)}QUIET=1;fallback();checkNow()}
+function applyWait(){if(!SNAPWAIT||$('#modal').classList.contains('open'))return;var s=SNAPWAIT;SNAPWAIT=null;useSnap(s);setLive('ok');keep(render);if(!QUIET)toast('시트의 최신 값으로 바꿨어요');QUIET=0}
+/* 시트를 다시 읽어 대조한다. 도는 사이에 저장이 있었으면 그 결과는 버린다(저장 전 값일 수 있다) */
+function checkNow(user){
+  if(CHK){return}
+  if(!gsOK())return;
+  var w=(window.SSO&&SSO.writes)||0;CHK=1;setLive('wait');
+  function stale(){return((SSO.writes||0)!==w)}
+  google.script.run.withSuccessHandler(function(r){CHK=0;
+    if(stale()){if(SNAP&&LS==='ok')return;return setTimeout(checkNow,(SSO.writes%2)?3000:0)}
+    if(r&&r.same){QUIET=0;SNAP.at=r.at;setLive('ok');if(user)toast('최신 값이에요');return}
+    if(!r||!r.data)return setLive('old');
+    SNAPWAIT=r;applyWait()
+  }).withFailureHandler(function(e){CHK=0;
+    if(/허용되지 않은/.test(e&&e.message)){if(user)SSO.refresh();else setLive('old');return}
+    if(/AUTH_REQUIRED/.test(e&&e.message)&&user){SSO.refresh();return}
+    if(stale()&&LS==='ok')return;
+    setLive('old');if(user)toast('시트를 확인하지 못했어요. 잠시 후 다시 눌러 주세요',1)
+  }).check(SNAP?SNAP.hash:'')}
+/* 다른 앱을 쓰다 5분 넘게 지나 돌아오면 다시 대조한다 */
+document.addEventListener('visibilitychange',function(){if(!document.hidden&&(!SNAP||Date.now()-SNAP.at>3e5))checkNow()});
 function loadingCard(t){return card(t,'','<div class="loading"><i></i><b>불러오는 중…</b></div>')}
 function errCard(t,msg){return card(t,'','<div class="empty">'+esc(msg)+'</div><div class="hbtn cen"><button class="btn pri" data-act="retry">다시 시도</button></div>')}
 function keep(fn){var y=window.pageYOffset;fn();window.scrollTo(0,y)}
@@ -1047,7 +1095,8 @@ document.addEventListener('click',function(e){if(e.target.closest('[data-act=ret
   startScreen();buildShell();
   var th=initialTheme();document.documentElement.dataset.theme=th;metaTheme(th);$('#thm span:last-child').textContent=th==='dark'?'다크':'라이트';
   $('#thm').onclick=function(){var t=document.documentElement.dataset.theme==='dark'?'light':'dark';lsSet('asset:dashTheme',t);setTheme(t);metaTheme(t)};
-  go(S.screen);
+  if(SNAP0){useSnap(SNAP0);if(SNAP0.cached){setLive('wait');checkNow()}else setLive('ok');SNAP0=null;go(S.screen);return}
+  setLive('wait');go(S.screen);checkNow();
   loadFull(function(){if(S.screen==='asset'||S.screen==='assets')keep(render)});
   loadTS(function(){if(S.screen==='asset'&&S.bperiod!=='올해')keep(render0)});
 })();
